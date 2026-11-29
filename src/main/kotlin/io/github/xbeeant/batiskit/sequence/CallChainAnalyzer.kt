@@ -20,12 +20,6 @@ import com.intellij.psi.PsiSwitchStatement
 import com.intellij.psi.PsiTryStatement
 import com.intellij.psi.PsiWhileStatement
 import com.intellij.psi.JavaRecursiveElementWalkingVisitor
-import com.intellij.psi.search.GlobalSearchScope
-import com.intellij.psi.search.searches.OverridingMethodsSearch
-import com.intellij.psi.util.PsiUtilCore
-import com.intellij.openapi.module.ModuleUtilCore
-import com.intellij.openapi.roots.ModuleRootManager
-import com.intellij.openapi.roots.ProjectFileIndex
 
 /**
  * 从一个 [PsiMethod] 出发做调用链分析，产出 [SequenceDiagram]（对标原版 SequencePlugin 的
@@ -276,7 +270,7 @@ class CallChainAnalyzer(
             return null
         }
         if (options.limitReached(diagram.messages.size)) {
-            noteTruncated(diagram, caller)
+            SequenceAnalysisSupport.noteTruncated(diagram, caller, options.maxMessages)
             return null
         }
         val impls = implementations(target)
@@ -330,7 +324,7 @@ class CallChainAnalyzer(
         )
 
         // 下钻条件：非递归回边、没到深度上限、本工程代码（或允许展开库代码）
-        val inProject = bodyClass?.let { isProjectClass(it) } == true
+        val inProject = bodyClass?.let { SequenceAnalysisSupport.isProjectClass(it, project) } == true
         if (!isRecursive && depth < options.maxDepth && (!options.projectOnly || inProject)) {
             stack.addLast(key)
             try {
@@ -377,7 +371,7 @@ class CallChainAnalyzer(
         var drew = false
         for (impl in impls) {
             if (options.limitReached(diagram.messages.size)) {
-                noteTruncated(diagram, caller)
+                SequenceAnalysisSupport.noteTruncated(diagram, caller, options.maxMessages)
                 break
             }
             val implClass = impl.containingClass
@@ -421,7 +415,7 @@ class CallChainAnalyzer(
                 diagram, callee.qualified, depth + 1, impl, receiverClassOf(call),
             )
 
-            val inProject = implClass?.let { isProjectClass(it) } == true
+            val inProject = implClass?.let { SequenceAnalysisSupport.isProjectClass(it, project) } == true
             if (!isRecursive && depth < options.maxDepth && (!options.projectOnly || inProject)) {
                 stack.addLast(key)
                 try {
@@ -470,7 +464,7 @@ class CallChainAnalyzer(
             return null
         }
         if (options.limitReached(diagram.messages.size)) {
-            noteTruncated(diagram, caller)
+            SequenceAnalysisSupport.noteTruncated(diagram, caller, options.maxMessages)
             return null
         }
         val constructor = expression.resolveMethod()
@@ -523,7 +517,7 @@ class CallChainAnalyzer(
         diagram.messages[message].endIndex = message
         // 匿名类的构造函数没有可下钻的方法体；普通类且在本工程时继续走构造函数体
         if (!anonymous && constructor != null && depth < options.maxDepth &&
-            (!options.projectOnly || isProjectClass(cls!!))
+            (!options.projectOnly || SequenceAnalysisSupport.isProjectClass(cls!!, project))
         ) {
             val key = methodKey(constructor)
             if (!stack.contains(key)) {
@@ -583,34 +577,7 @@ class CallChainAnalyzer(
         if (!isAbstractMethod || target.body != null) {
             return emptyList()
         }
-        return runCatching {
-            OverridingMethodsSearch.search(target, GlobalSearchScope.projectScope(project), true)
-                .findAll()
-                .filter { it.body != null && it.containingClass?.isInterface != true }
-                .distinctBy { methodKey(it) }
-        }.getOrDefault(emptyList())
-    }
-
-    private fun isProjectClass(cls: PsiClass): Boolean {
-        val vFile = PsiUtilCore.getVirtualFile(cls) ?: return false
-        if (!ProjectFileIndex.getInstance(project).isInContent(vFile)) {
-            return false
-        }
-        // SDK home 里的类一律视为库代码（测试环境的 mock JDK 源码恰好会落在内容根之下，
-        // 生产环境的 JDK / 依赖则本来就走 isInContent = false 的分支）
-        val module = ModuleUtilCore.findModuleForPsiElement(cls) ?: return true
-        val sdkHome = ModuleRootManager.getInstance(module).sdk?.homePath ?: return true
-        return !vFile.path.startsWith(sdkHome)
-    }
-
-    private fun noteTruncated(diagram: SequenceDiagram, at: String) {
-        if (diagram.truncated) {
-            return
-        }
-        diagram.truncated = true
-        diagram.addMessage(
-            SeqMessage(MessageKind.NOTE, at, at, "已达到 ${options.maxMessages} 条消息上限，剩余调用被截断"),
-        )
+        return SequenceAnalysisSupport.implementationsOf(target, project, ::methodKey)
     }
 
     // ---------- 标签与身份 ----------

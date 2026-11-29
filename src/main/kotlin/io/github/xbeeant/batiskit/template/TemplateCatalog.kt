@@ -3,13 +3,14 @@ package io.github.xbeeant.batiskit.template
 /**
  * 模板作者能用到的名字清单（工作台补全、未定义变量检查共用）。
  *
- * 这些键来自 [TemplateModel.build] 的顶层 Map；模型加键时只要同步这里，
- * 工作台的补全和校验立刻跟上。大括号占位符的降级规则见 [TemplatePlaceholders]。
+ * 顶层键从 [TemplateModel.TOP_LEVEL_KEYS] 派生（顺序即模型顺序），这里只维护每个键的中文说明；
+ * 模型加键时只要在 [TemplateModel] 里加一行、在下面补上说明，工作台的补全和校验立刻跟上。
+ * 大括号占位符的降级规则见 [TemplatePlaceholders]。
  */
 object TemplateCatalog {
 
-    /** 顶层模型键 → 说明 */
-    val TOP_LEVEL_KEYS: List<Pair<String, String>> = listOf(
+    /** 顶层模型键 → 中文说明；键名与顺序由 [TemplateModel.TOP_LEVEL_KEYS] 唯一决定 */
+    private val TOP_LEVEL_DESCRIPTIONS = mapOf(
         "table" to "表信息：name / comment / namingBase",
         "entity" to "实体类名（含 entitySuffix）",
         "keyType" to "主键 Java 类型",
@@ -63,6 +64,10 @@ object TemplateCatalog {
         "tableNameKebab" to "大括号别名：连字符表名",
         "key" to "大括号别名：主键类型"
     )
+
+    /** 顶层模型键 → 说明：键与顺序来自模型，说明来自本文件 */
+    val TOP_LEVEL_KEYS: List<Pair<String, String>> =
+        TemplateModel.TOP_LEVEL_KEYS.map { it to TOP_LEVEL_DESCRIPTIONS.getValue(it) }
 
     val TABLE_KEYS = listOf("name" to "表名", "comment" to "表注释", "namingBase" to "不带后缀的实体基础名")
 

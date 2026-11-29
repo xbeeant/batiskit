@@ -5,8 +5,8 @@ import io.github.xbeeant.batiskit.settings.ModuleToggles
 /**
  * 编辑器右键动作 → Alt+Enter intention 的映射目录（纯逻辑，可在无 IDE 容器时校验）。
  *
- * 右键菜单的全部入口都声明在 `plugin.xml` 的 `BatisKit.RootGroup` 里。让 Alt+Enter
- * 与右键保持**逐项一致**：
+ * 右键菜单的全部入口由 `BatisKit.RootGroup` 按本目录动态解析（动作分散在基础与
+ * Java / Database / Git 的 optional config-file 里）。让 Alt+Enter 与右键保持**逐项一致**：
  *
  * 1. [DIRECT] 里的顶层动作各自包一层 [EditorActionIntention]，直接出现在 Alt+Enter
  *    列表里，文案（含 update() 动态改写的）、可用性与右键菜单完全一致。
@@ -26,7 +26,7 @@ object EditorActionIds {
     /** Settings → Editor → Intentions 里的分组名，也是所有新 intention 的 familyName */
     const val FAMILY = "Batis Kit"
 
-    /** RootGroup 里 `<reference>` 的全部 id，与 plugin.xml 逐字对应 */
+    /** RootGroup 动态解析的全部 id，顺序即右键菜单顺序 */
     val ROOT_REFERENCES: List<String> = listOf(
         "BatisKit.JsonToPojo",
         "BatisKit.FormatMapperXml",

@@ -17,7 +17,15 @@ import java.io.File
  */
 class EditorActionIdsTest {
 
-    private val pluginXml: String by lazy { File("src/main/resources/META-INF/plugin.xml").readText() }
+    private val metaInf = File("src/main/resources/META-INF")
+
+    private val pluginXml: String by lazy { File(metaInf, "plugin.xml").readText() }
+
+    /** intention 分散在基础配置与按需加载的 config-file 里，注册断言要看全部文件 */
+    private val allConfigs: String by lazy {
+        listOf("plugin.xml", "plugin-java.xml", "plugin-database.xml", "plugin-git.xml")
+            .joinToString("\n") { File(metaInf, it).readText() }
+    }
 
     @Test
     fun `直接暴露的 action id 唯一且都来自 RootGroup`() {
@@ -58,15 +66,20 @@ class EditorActionIdsTest {
     }
 
     @Test
-    fun `插件描述里的 RootGroup 引用与目录逐字一致`() {
+    fun `RootGroup 不写 XML reference 且目录动作都在配置中注册`() {
         val block = pluginXml
             .substringAfter("<group id=\"BatisKit.RootGroup\"")
             .substringBefore("</group>")
-        val refs = Regex("<reference ref=\"([^\"]+)\"")
-            .findAll(block)
-            .map { it.groupValues[1] }
-            .toList()
-        assertEquals(EditorActionIds.ROOT_REFERENCES, refs)
+        assertFalse(
+            "可选配置里的动作在主配置注册阶段还不存在，RootGroup 必须动态解析",
+            Regex("<reference ref=\"").containsMatchIn(block),
+        )
+        EditorActionIds.ROOT_REFERENCES.forEach { id ->
+            assertTrue(
+                "$id 未在插件配置中注册",
+                Regex("""<(?:action|group)\s+id="$id"""").containsMatchIn(allConfigs),
+            )
+        }
     }
 
     @Test
@@ -78,10 +91,10 @@ class EditorActionIdsTest {
         )
         classes.forEach { simple ->
             val fqn = "io.github.xbeeant.batiskit.intention.$simple"
-            assertTrue("$fqn 未注册", pluginXml.contains("<className>$fqn</className>"))
+            assertTrue("$fqn 未注册", allConfigs.contains("<className>$fqn</className>"))
             assertTrue(
                 "$fqn 的 category 不是 Batis Kit",
-                pluginXml.substringAfter("<className>$fqn</className>")
+                allConfigs.substringAfter("<className>$fqn</className>")
                     .substringBefore("</intentionAction>")
                     .contains("<category>Batis Kit</category>"),
             )

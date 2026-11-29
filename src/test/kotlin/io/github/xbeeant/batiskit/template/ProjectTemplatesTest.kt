@@ -93,6 +93,24 @@ class ProjectTemplatesTest {
     }
 
     @Test
+    fun `模板解析问题按工程根隔离`() {
+        val first = projectRoot()
+        val second = projectRoot()
+        write(first, "firstSet", "badA.tpl", "没有头部的模板 A")
+        write(second, "secondSet", "badB.tpl", "没有头部的模板 B")
+
+        TemplateRegistry.all(first.absolutePath)
+        TemplateRegistry.all(second.absolutePath)
+
+        val firstProblems = TemplateRegistry.problems(first.absolutePath)
+        val secondProblems = TemplateRegistry.problems(second.absolutePath)
+        assertTrue(firstProblems.keys.any { it.endsWith("badA.tpl") })
+        assertTrue(secondProblems.keys.any { it.endsWith("badB.tpl") })
+        assertFalse(firstProblems.keys.any { it.endsWith("badB.tpl") })
+        assertFalse(secondProblems.keys.any { it.endsWith("badA.tpl") })
+    }
+
+    @Test
     fun `模板目录里没有特殊目录名`() {
         val root = projectRoot()
         // 排版块在 resources/blocks/，模板目录里不再有 blocks 这种例外：放进来就是一套普通方案

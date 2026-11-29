@@ -114,8 +114,9 @@ class MapperAssistSettingsConfigurable : SearchableConfigurable {
             columnBox.isSelected != state.columnCompletionEnabled ||
             contextBox.isSelected != state.sqlContextCompletionEnabled ||
             crudBox.isSelected != state.crudSqlEnabled ||
-            MapperSqlRules.normalizePrefixRules(prefixArea.text) != state.prefixRules ||
-            MapperSqlRules.formatMappings(MapperSqlRules.parseMappings(mappingArea.text)) != state.tableMappings
+            MapperSqlRules.normalizePrefixRules(prefixArea.text) != MapperSqlRules.normalizePrefixRules(state.prefixRules) ||
+            MapperSqlRules.formatMappings(MapperSqlRules.parseMappings(mappingArea.text)) !=
+                MapperSqlRules.formatMappings(MapperSqlRules.parseMappings(state.tableMappings))
     }
 
     override fun apply() {
@@ -147,8 +148,9 @@ class MapperAssistSettingsConfigurable : SearchableConfigurable {
         columnBox.isSelected = state.columnCompletionEnabled
         contextBox.isSelected = state.sqlContextCompletionEnabled
         crudBox.isSelected = state.crudSqlEnabled
-        prefixArea.text = state.prefixRules
-        mappingArea.text = state.tableMappings
+        // isModified() 按规范化结果比较：回填也要规范化，否则出厂默认 / 旧配置一打开就显示“已修改”
+        prefixArea.text = MapperSqlRules.normalizePrefixRules(state.prefixRules)
+        mappingArea.text = MapperSqlRules.formatMappings(MapperSqlRules.parseMappings(state.tableMappings))
         refreshRecent()
     }
 

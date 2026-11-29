@@ -6,6 +6,14 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 
+/** 唯一的反射字段拷贝实现：copyFrom / copyOf / loadState 必须共用，避免新增字段时漂移 */
+private fun copyFields(from: GitSettingsState, to: GitSettingsState) {
+    GitSettingsState::class.java.declaredFields.filterNot { it.isSynthetic }.forEach { field ->
+        field.isAccessible = true
+        field.set(to, field.get(from))
+    }
+}
+
 /**
  * Git Toolbox 功能开关与参数（应用级，所有工程共用）。
  *
@@ -60,29 +68,29 @@ class GitSettingsState {
     /** 未合并分支超过该天数视为陈旧 */
     var branchStaleDays: Int = 90
 
+    // Git Flow 风格工作流：只用原生 git 命令，不要求安装 git-flow
+    var flowProductionBranch: String = "main"
+    var flowDevelopBranch: String = "develop"
+    var flowFeaturePrefix: String = "feature/"
+    var flowReleasePrefix: String = "release/"
+    var flowHotfixPrefix: String = "hotfix/"
+    var flowTagPrefix: String = "v"
+    var flowRemote: String = "origin"
+    var flowPushOnFinish: Boolean = true
+    var flowDeleteOnFinish: Boolean = true
+    var flowNoFastForward: Boolean = true
+
     /**
      * 远程链接自定义模板（留空则按 GitHub/GitLab/Gitee/Bitbucket 自动识别）。
      * 可用占位符：{remoteUrl} {path} {line} {branch}
      */
     var remoteLinkTemplate: String = ""
 
-    fun copyOf(): GitSettingsState = GitSettingsState().also { copy ->
-        copy.inlineBlameEnabled = inlineBlameEnabled
-        copy.blameWrapEnabled = blameWrapEnabled
-        copy.autoFetchEnabled = autoFetchEnabled
-        copy.autoFetchIntervalMinutes = autoFetchIntervalMinutes
-        copy.behindTrackerEnabled = behindTrackerEnabled
-        copy.pendingCheckEnabled = pendingCheckEnabled
-        copy.autoFetchOnStartup = autoFetchOnStartup
-        copy.autoFetchExclusions = autoFetchExclusions
-        copy.commitMessageCheckEnabled = commitMessageCheckEnabled
-        copy.commitMessageRegex = commitMessageRegex
-        copy.commitMessageRequireIssue = commitMessageRequireIssue
-        copy.branchCleanupBase = branchCleanupBase
-        copy.branchCleanupExcludes = branchCleanupExcludes
-        copy.branchStaleDays = branchStaleDays
-        copy.remoteLinkTemplate = remoteLinkTemplate
-    }
+    /** 就地拷贝：设置页 reset 用同一份副本回填，避免重建已显示的面板 */
+    fun copyFrom(other: GitSettingsState) = copyFields(other, this)
+
+    /** 与 copyFrom / loadState 共用同一份反射字段表，新增字段不需要回来补手工赋值 */
+    fun copyOf(): GitSettingsState = GitSettingsState().also { it.copyFrom(this) }
 }
 
 @Service(Service.Level.APP)
@@ -98,11 +106,7 @@ class GitSettings : PersistentStateComponent<GitSettingsState> {
 
     override fun loadState(state: GitSettingsState) {
         // 就地拷贝（不能使用 XmlSerializerUtil，那会额外依赖已启动的 Application）。
-        // 走反射是为了新增字段自动生效，不用每加一项设置就回来补一行赋值。
-        GitSettingsState::class.java.declaredFields.filterNot { it.isSynthetic }.forEach { field ->
-            field.isAccessible = true
-            field.set(this.state, field.get(state))
-        }
+        copyFields(state, this.state)
     }
 
     companion object {

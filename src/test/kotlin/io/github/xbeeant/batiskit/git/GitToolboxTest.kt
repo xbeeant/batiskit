@@ -15,6 +15,29 @@ import org.junit.Test
  */
 class GitToolboxTest {
 
+    @Test
+    fun `设置状态副本覆盖全部字段包括工作流配置`() {
+        val source = GitSettingsState().apply {
+            inlineBlameEnabled = true
+            branchStaleDays = 7
+            flowFeaturePrefix = "feat/"
+            flowNoFastForward = false
+            remoteLinkTemplate = "{remoteUrl}/{path}"
+        }
+
+        val copy = source.copyOf()
+
+        assertEquals(true, copy.inlineBlameEnabled)
+        assertEquals(7, copy.branchStaleDays)
+        assertEquals("feat/", copy.flowFeaturePrefix)
+        assertEquals(false, copy.flowNoFastForward)
+        assertEquals("{remoteUrl}/{path}", copy.remoteLinkTemplate)
+
+        val target = GitSettingsState().apply { copyFrom(source) }
+        assertEquals(source.flowFeaturePrefix, target.flowFeaturePrefix)
+        assertEquals(source.remoteLinkTemplate, target.remoteLinkTemplate)
+    }
+
     // ------------------------------------------------------------------ 远程链接
 
     @Test

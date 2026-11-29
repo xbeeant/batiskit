@@ -1,11 +1,12 @@
 # BatisKit
 
-> 模板驱动的 IntelliJ IDEA 插件：从数据库表生成整套 Spring / MyBatis 分层代码，并把 Mapper 开发、日志排查、接口调试和日常编辑效率收进同一个 IDE。
+> 模板驱动的 IntelliJ IDEA 插件：从数据库表生成整套 Spring / MyBatis 分层代码，把 Mapper 开发、日志排查、接口调试和日常编辑效率收进同一个 IDE，并通过 AI Commit 生成提交信息。
 
-插件展示名为 **BatisKit**；插件 ID 沿用 `org.xstudio.plugin.idea`，Marketplace 的升级链路与评分不受影响。
+插件展示名为 **BatisKit**；插件 ID 为 `io.github.xbeeant.batiskit`，与 `plugin.xml` 和 Marketplace 的升级链路一致。
 
 IntelliJ IDEA `2024.1+`（build 241）· Kotlin / JVM 17
 
+- [界面速览](#界面速览)
 - [它解决什么问题](#1-它解决什么问题)
 - [环境要求与安装](#2-环境要求与安装)
 - [三分钟上手 生成第一张表的代码](#3-三分钟上手-生成第一张表的代码)
@@ -20,6 +21,22 @@ IntelliJ IDEA `2024.1+`（build 241）· Kotlin / JVM 17
 - [已知边界](#12-已知边界)
 - [常见问题](#13-常见问题)
 - [项目资料](#14-项目资料)
+
+---
+
+## 界面速览
+
+以下图片由 UI 回归测试离屏渲染生成，展示插件自有组件的布局与配色；完整 IDE 菜单、工具栏与工程树不在图中。
+
+| 能力 | 界面 |
+| --- | --- |
+| Spring API 工具窗口 | ![Spring API 面板](docs/images/spring-api-panel.png)<br>接口搜索、context path 探测、方法与路径列表 |
+| MyBatis Log 文本还原 | ![MyBatis Log 文本还原](docs/images/mybatis-log-text-restore.png)<br>原始日志与还原 SQL 左右对照 |
+| Grep Console 着色 | ![Grep Console 日志着色](docs/images/grep-console-colors.png)<br>ERROR / WARN / INFO / DEBUG / TRACE 分级着色，浅色与深色主题对照 |
+| JSON → Java 设置 | ![JSON → Java 设置](docs/images/json-java-settings.png)<br>注解库、命名、数字与日期类型等配置 |
+| String Manipulation | ![String Manipulation 面板](docs/images/string-manipulation.png)<br>输入 / 输出双栏与重复行编辑区 |
+
+更多能力见 [第 6 节 功能地图](#6-功能地图)，配置项见 [第 8 节 设置与个性化](#8-设置与个性化)。
 
 ---
 
@@ -44,8 +61,8 @@ IntelliJ IDEA `2024.1+`（build 241）· Kotlin / JVM 17
 
 | 项目 | 要求 |
 | --- | --- |
-| IDE | IntelliJ IDEA **2024.1+**（`sinceBuild = 241`）。`com.intellij.database` 是强依赖，因此需要带 Database Tools 的 IDE（IDEA Ultimate）；Community 版不受支持 |
-| 内置插件 | `com.intellij.java`、`com.intellij.database`、`Git4Idea` |
+| IDE | 任意 IntelliJ 平台 **2024.1+**（`sinceBuild = 241`）：IDEA、WebStorm、PyCharm、PhpStorm 等均可安装。彩虹括号、字符串处理、模板工作台、MyBatis Log 与 Grep Console 全平台可用 |
+| 内置插件 | 无强依赖。`com.intellij.modules.java`、`com.intellij.database`、`Git4Idea` 都是按需注册的可选依赖：缺失时对应功能不出现，不影响插件加载。代码生成 / 表比对 / 模板代码预览（Ant Design Columns、Nexus Schema）需要 Java + Database 同时存在；Mapper 导航与检查、Spring API、时序图需要 Java；Git Toolbox 需要 Git4Idea |
 | 插件运行时 | IDE 自带的 JBR 17（2024.1 的运行环境）；字节码目标 JVM 17 |
 | 构建环境 | Gradle 守护进程需 **JDK 21**；Kotlin 的 JDK 17 toolchain 由 `foojay-resolver` 自动解析 |
 | 构建工具 | Gradle Wrapper（`./gradlew`）+ Kotlin 2.3.20 + IntelliJ Platform Gradle Plugin 2.x |
@@ -123,6 +140,7 @@ Mapper XML 的目录由 `mapperXmlDir` 推导为 `mybatis/<方言>/<库名>`，�
 | 内置 | 插件资源 `resources/templates/<方案>/` | 所有工程 | 打底的两套方案 |
 | 全局 | IDE 设置 `batiskit-templates.xml` | 本机所有工程 | 与内置模板同 `id` 时覆盖内容；写 `set:` 可自建方案 |
 | 项目 | 工程内 `.batiskit/templates/<方案>/` | 当前工程 | 只能**新增**方案，随代码进版本库、团队共享 |
+| 弹窗（工程） | 工程内 `.batiskit/popup/`（兼容 `.batiskit/templates/popup/`） | 当前工程 | 同 id 覆盖内置 / 用户模板，新 id 在预览弹窗里新增标签页；只复制到剪贴板 |
 
 自建项目模板没有任何注册表：
 
@@ -135,6 +153,25 @@ Mapper XML 的目录由 `mapperXmlDir` 推导为 `mybatis/<方言>/<库名>`，�
 ```
 
 项目模板改完即生效（扫描按文件名 + 大小 + mtime 判缓存），同名于内置 / 全局方案时整目录跳过并在结果里说明原因。整套方案还能用模板工作台导出成一个 `*.templateset.xml` 发给同事，导入后成为自包含的新方案，头部注释、字段顺序与正文逐字保留。
+
+**弹窗模板也支持放在工程里**：`.batiskit/popup/` 下每个 `.tpl` 就是一个标签页，同样随工程进版本库、改完即生效。同 id 覆盖内置 / 用户模板，新 id 直接多一个标签页（内置顺序在前、工程新增在后），优先级为「工程 > 用户 > 内置」。头部可写 `id` / `tab`（或 `name`）/ `hint` / `order` / `enabled`，也可以整份文件只写正文（此时 id 取文件名）：
+
+```text
+<项目根>/.batiskit/popup/
+├── user-list.tpl           ← 新标签页「user-list」，正文就是复制出来的文本
+└── columns.tpl             ← id: antd.columns，覆盖 Ant Design Columns 标签页
+```
+
+```text
+---
+id: antd.columns
+tab: 我们的表格列
+order: 10
+---
+export const columns = [];
+```
+
+正文可用弹窗模型里的 `tables` / `flatColumns` / `schemaName` 等变量，写法与内置模板一致。
 
 ### 5.2 一个模板文件长什么样
 
@@ -262,8 +299,11 @@ public class ${entity} implements Serializable {
 | 能力 | 入口 | 说明 |
 | --- | --- | --- |
 | Git Toolbox | 状态栏 / Project View / 右键 | 分支状态、行内 blame、自动 fetch、远程链接、提交信息校验、分支清理 |
-| 设置备份与迁移 | Settings → Tools → BatisKit 父页 | 十组偏好整组导出 / 导入 / 恢复默认，导入禁用 DOCTYPE 与外部实体 |
-| 模块开关 | 同名子页 | 按 10 个模块整体启停，避免与本机同类插件重复入口 |
+| Git Flow 风格工作流 | Git 主菜单 / 状态栏 Git Toolbox 快捷菜单 | 初始化 develop、一步开始 feature / release / hotfix（各自独立动作，输入短名即可，弹窗会给出类型对应的示例与完整分支名）、完成分支（合并 + 打 tag + 推送 + 删除）、冲突后中止；只发原生 git 命令，不依赖 git-flow 可执行文件。执行前在后台检查工作区干净、弹窗确认完整命令序列，任一步失败即停止；不再从编辑器右键触发 |
+| 模板代码预览 | Database 视图右键「模板代码预览（Batis Kit）」 | 按所选表（支持多选）生成 antd `ColumnsType` / ProTable `ProColumns` 与 [nexus-form-engine](https://github.com/xbeeant/nexus-form-engine) 的 `NexusSchema`（JSON / TS）。弹窗逐列勾选，切换 Table / ProTable、TS / JS、注释标题、原始列名 `dataIndex`、sorter、render、Record 接口，以及 NOT NULL→required、card 分组、字符串日期与校验约束；按模板分页实时预览，「复制当前」/「复制全部」即可，不写工程文件；工程内 `.batiskit/popup/` 下的 .tpl 可覆盖某个标签页或新增标签页 |
+| AI Commit | Commit 工具栏「AI 生成提交信息」（系统提交消息历史按钮左侧） | 任意 OpenAI 兼容 provider（OpenAI / DeepSeek / Ollama / 自建网关），自定义 System / Map / Reduce / Final prompt；大量文件按上下文预算分批 Map-Reduce 摘要，单文件超长 diff 截断；API Key 存 PasswordSafe，生成结果可编辑后回填 |
+| 设置备份与迁移 | Settings → Tools → BatisKit 父页 | 各组偏好整组导出 / 导入 / 恢复默认（AI Commit 的 prompt / 预算 / provider 配置在内，API Key 不导出），导入禁用 DOCTYPE 与外部实体 |
+| 模块开关 | 同名子页 | 按模块整体启停，避免与本机同类插件重复入口 |
 
 ---
 
@@ -286,11 +326,12 @@ public class ${entity} implements Serializable {
 
 ## 8. 设置与个性化
 
-全部集中在 **Settings → Tools → BatisKit**，十个子页都能在 Settings 搜索框里直接搜到：
+全部集中在 **Settings → Tools → BatisKit**，各子页都能在 Settings 搜索框里直接搜到：
 
-`Generator` · `JSON → Java 对象` · `Rainbow Brackets` · `Git Toolbox` · `MyBatis Log` · `Grep Console` · `Mapper XML 格式化` · `Mapper 辅助` · `模块开关` · `时序图`
+`Generator` · `JSON → Java 对象` · `Rainbow Brackets` · `Git Toolbox` · `MyBatis Log` · `Grep Console` · `Mapper XML 格式化` · `Mapper 辅助` · `模块开关` · `时序图` · `AI Commit`
 
-- 父页的「导出设置… / 导入设置… / 恢复默认设置…」把十组偏好打包成一个 XML；用户模板、项目模板与最近分支缓存不在这条通道里。
+- 父页的「导出设置… / 导入设置… / 恢复默认设置…」把各组偏好（含 AI Commit 的 prompt / 预算 / provider 配置）打包成一个 XML；API Key、用户模板、项目模板与最近分支缓存不在这条通道里。
+- AI Commit 页可增删 provider、填写 Base URL / 模型名 / 超时，并把 API Key 写入系统凭据库（PasswordSafe）；内置 **Conventional Commits（中文 / English）、简洁中文（单行优先）、Gitmoji + Conventional** 四套提示词，选一套即载入 System / 分批摘要 / 摘要归并 / 最终生成四段模板，仍可直接编辑（改过会自动标记为「自定义」）。占位符为 `{diff}` / `{summaries}` / `{files}` / `{count}` / `{extra}`；输入预算、单文件 diff 上限与每批文件数均可调整。
 - 括号配色属于平台配色方案，在 *Editor → Color Scheme → Rainbow Brackets* 调整。
 - 时序图页可编辑「跳过的基础类 / 工具类」名单（包前缀 / 简单类名 / 例外），不再写死在代码里。
 - Grep Console 两张规则表支持搜索与列头排序，但搜索只影响显示，规则执行顺序仍是声明顺序。
@@ -363,12 +404,14 @@ src/main/kotlin/io/github/xbeeant/batiskit/
 ├── setter/         GenerateAllSetter 默认值推导与写回
 ├── rainbow/        彩虹括号层级、作用域、配色与设置
 ├── json/           JSON → Java：解析、类型推断、模板渲染
-├── git/            Git Toolbox
+├── git/            Git Toolbox（flow/ 为原生 git 命令实现的工作流）
+├── aicommit/       AI Commit：provider、prompt、预算、Map-Reduce 生成、diff 收集与提交面板集成
+├── frontend/       Ant Design Columns / Nexus Form Schema 生成、弹窗专用模板与预览弹窗
 ├── ui/             配置面板、生成弹窗、设计系统 UiTokens
-└── settings/       十组 Configurable
+└── settings/       设置父页、Configurable 与导入导出
 ```
 
-资源侧：`resources/templates/<方案>/*.tpl` 是内置方案，`resources/blocks/*.tpl` 是共用排版块，`resources/META-INF/plugin.xml` 是插件描述的唯一来源。
+资源侧：`resources/templates/<方案>/*.tpl` 是工程文件的内置方案，`resources/blocks/*.tpl` 是共用排版块，`resources/popup/*.tpl` 是弹窗产物的专用模板（Ant Design Columns / Nexus Schema），`resources/META-INF/plugin.xml` 是插件描述的唯一来源。要改弹窗里复制出来的代码，全局改 `resources/popup/`；只改当前工程则在 `.batiskit/popup/` 放同 id 的 .tpl 覆盖，两者都不影响工程文件生成。
 
 ---
 
@@ -376,7 +419,7 @@ src/main/kotlin/io/github/xbeeant/batiskit/
 
 ```bash
 ./gradlew runIde            # 起一个带插件的沙箱 IDE
-./gradlew test              # 全套测试（当前 935 项）
+./gradlew test              # 全套测试（当前 1051 项）
 ./gradlew buildPlugin       # 产出 build/distributions/*.zip
 ./gradlew verifyPlugin      # Plugin Verifier：2024.1 / 2025.3 / 2026.2 三端兼容性
 ./gradlew verifyPluginStructure
@@ -408,7 +451,8 @@ bash gradlew test
 - 时序图只展开静态可解析调用：反射、动态代理、协程与高阶函数的运行时分派看不到；图形是静态快照，不随编辑自动刷新。
 - 从 MyBatis 日志反查 XML 语句基于**文本相似度**：动态标签展开后的 SQL、高度相似的多个语句会并列候选；注解式 SQL 与依赖 jar 里的 XML 不参与匹配。
 - 控制台过滤默认关闭且**不可逆**（丢弃的行不会回来）；日常排查建议用底部工具窗口筛选或 Grep 子控制台。
-- 设置导入导出只覆盖十组偏好；用户模板 / 项目模板走模板工作台，导入后已打开的设置页需重新进入才能看到新值。
+- 设置导入导出只覆盖各组偏好；AI Commit 的 API Key 存系统凭据库、不会导出。用户模板 / 项目模板走模板工作台，导入后已打开的设置页需重新进入才能看到新值。
+- AI Commit 只生成候选 message，不做提交语义校验；模型返回超限、网络失败或用户取消时只提示，不阻断原有提交流程。
 - 模块开关关闭后右键入口与工具窗口立即隐藏，但已在运行的控制台过滤器 / 启动活动要重开工程才完全释放；Spring API 工具窗口不参与模块开关。
 - 界面文案除 MyBatis Log 模块有中英双份语言包外，其余工具窗口与设置页仍是中文。
 
@@ -417,7 +461,7 @@ bash gradlew test
 ## 13. 常见问题
 
 **Database 视图里没有「生成代码」？**
-需要带 Database Tools 的 IDE 并已配置数据源；`com.intellij.database` 是强依赖，Community 版不受支持。
+该动作只在 Java 模块与 Database Tools 同时存在时注册（通常是 IDEA Ultimate），并且需要已配置数据源。WebStorm / PyCharm / IDEA Community 不会看到它，其余功能照常可用。
 
 **改了模板没生效？**
 项目模板按「文件名 + 大小 + mtime」自动重扫；全局模板在设置页 / 模板工作台改完点 Apply。头部字段写错会在生成结果里给出行号。
@@ -427,6 +471,9 @@ bash gradlew test
 
 **分页查不出来？**
 MyBatis-Plus 方案需要注册 `PaginationInnerInterceptor`；纯 MyBatis 方案按方言生成分页片段，确认生成弹窗里的 SQL 方言与库一致。
+
+**AI Commit 调不到模型？**
+Base URL 填到版本前缀即可（例如 `https://api.openai.com/v1`），插件会自行补 `/chat/completions`；不要把完整 completions 地址再填一遍。API Key 只在 AI Commit 设置页录入，存系统凭据库，不随设置导出。
 
 ---
 
@@ -440,5 +487,6 @@ MyBatis-Plus 方案需要注册 `PaginationInnerInterceptor`；纯 MyBatis 方�
 | [build.gradle.kts](build.gradle.kts) / [settings.gradle.kts](settings.gradle.kts) | 构建、兼容范围、签名与发布配置 |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | 测试、打包、兼容校验与发布流水线 |
 | [.impeccable.md](.impeccable.md) | 界面设计准则 |
+| [docs/images/](docs/images/) | README 中的 UI 快照，由测试离屏渲染生成 |
 
 维护者：Beeant · 组织 `io.github.xbeeant` · 插件 ID `io.github.xbeeant.batiskit`

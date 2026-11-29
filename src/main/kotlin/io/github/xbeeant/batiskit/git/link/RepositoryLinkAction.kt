@@ -58,7 +58,7 @@ abstract class RepositoryLinkAction(private val openInBrowser: Boolean) : AnActi
     private fun findRepo(project: Project, file: VirtualFile) =
         GitRepositoryManager.getInstance(project).getRepositoryForFileQuick(file)
             ?: GitRepositoryManager.getInstance(project).repositories
-                .firstOrNull { file.path.startsWith(it.root.path) }
+                .firstOrNull { GitPaths.relativePath(it.root.path, file.path) != null }
 }
 
 /** 复制远程文件链接到剪贴板 */

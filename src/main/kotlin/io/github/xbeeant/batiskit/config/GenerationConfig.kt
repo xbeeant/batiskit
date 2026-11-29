@@ -115,27 +115,16 @@ class GenerationConfig {
     /** 不生成的模板 key：`方案:模板id`，逗号分隔；由生成预览里的模板清单维护 */
     var disabledTemplates: String = ""
 
+    /**
+     * 复制一份配置：按声明字段遍历，新增字段时不必回到这里补一行，避免漏拷贝。
+     * 与设置页的 sameAs 共用同一套反射约定（跳过合成字段）。
+     */
     fun copyOf(): GenerationConfig = GenerationConfig().also { c ->
-        c.moduleName = moduleName
-        c.basePackage = basePackage
-        c.tablePrefixes = tablePrefixes
-        c.searchString = searchString
-        c.replaceString = replaceString
-        c.entitySuffix = entitySuffix
-        c.databaseName = databaseName
-        c.author = author
-        c.injectionStyle = injectionStyle
-        c.ignoreFields = ignoreFields
-        c.nonFuzzySearchColumns = nonFuzzySearchColumns
-        c.sqlReservedKeywords = sqlReservedKeywords
-        c.overwriteMethods = overwriteMethods
-        c.dateKind = dateKind
-        c.useLombok = useLombok
-        c.dialect = dialect
-        c.targetFramework = targetFramework
-        c.templateSet = templateSet
-        c.previewBeforeWrite = previewBeforeWrite
-        c.markGenerated = markGenerated
-        c.disabledTemplates = disabledTemplates
+        GenerationConfig::class.java.declaredFields
+            .filterNot { it.isSynthetic }
+            .forEach { field ->
+                field.isAccessible = true
+                field.set(c, field.get(this))
+            }
     }
 }

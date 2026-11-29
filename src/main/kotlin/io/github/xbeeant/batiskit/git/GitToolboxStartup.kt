@@ -2,6 +2,8 @@ package io.github.xbeeant.batiskit.git
 
 import com.intellij.ide.projectView.ProjectView
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.vcs.changes.ChangeListManager
@@ -20,14 +22,14 @@ class GitToolboxStartup : ProjectActivity {
         BlameInlayManager.getInstance(project)
 
         // 状态变化后刷新 Project View（分支 / ↑↓ / 未提交 / tags 装饰是读缓存的）
-        GitProjectData.getInstance(project).addUpdateListener {
-            runCatching { ProjectView.getInstance(project).refresh() }
-        }
+        val data = GitProjectData.getInstance(project)
+        val refreshView = Runnable { runCatching { ProjectView.getInstance(project).refresh() } }
+        data.addUpdateListener(refreshView)
+        Disposer.register(project, Disposable { data.removeUpdateListener(refreshView) })
 
         val settings = GitSettings.getInstance().state
         if (!settings.autoFetchEnabled && !settings.behindTrackerEnabled) return
 
-        val data = GitProjectData.getInstance(project)
         data.refreshAsync()
         if (settings.autoFetchEnabled) {
             AutoFetcher.getInstance(project).start()

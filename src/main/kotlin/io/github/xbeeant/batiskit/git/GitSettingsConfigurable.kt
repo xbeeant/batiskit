@@ -23,7 +23,11 @@ class GitSettingsConfigurable : SearchableConfigurable {
 
     override fun getId(): String = "io.github.xbeeant.batiskit.git.settings"
 
-    private val state = GitSettings.getInstance().state
+    /**
+     * 面板绑定到副本而不是应用级单例 state：直接绑定会让每次勾选即时写进全局配置，
+     * Cancel / reset 无法回滚。apply 时才通过 [GitSettings.loadState] 就地提交。
+     */
+    private val editing: GitSettingsState = GitSettings.getInstance().state.copyOf()
 
     private var panel: DialogPanel? = null
 
@@ -33,11 +37,11 @@ class GitSettingsConfigurable : SearchableConfigurable {
         group("编辑器") {
             row {
                 checkBox("在行尾显示当前行 blame（作者 · 时间 · 摘要）")
-                    .bindSelected(state::inlineBlameEnabled)
+                    .bindSelected(editing::inlineBlameEnabled)
             }
             row {
                 checkBox("多行提交信息在下方换行展开显示")
-                    .bindSelected(state::blameWrapEnabled)
+                    .bindSelected(editing::blameWrapEnabled)
                     .comment("仅在上一项开启时生效")
             }
             row {
@@ -50,75 +54,112 @@ class GitSettingsConfigurable : SearchableConfigurable {
         group("后台同步与提醒") {
             row {
                 checkBox("定时 fetch 所有远程仓库")
-                    .bindSelected(state::autoFetchEnabled)
+                    .bindSelected(editing::autoFetchEnabled)
             }
             row("Fetch 间隔（分钟）") {
                 textField()
                     .columns(COLUMNS_TINY)
-                    .bindIntText(state::autoFetchIntervalMinutes)
+                    .bindIntText(editing::autoFetchIntervalMinutes)
                     .comment("取值 1 ~ 1440")
             }
             row {
                 checkBox("打开工程后立即 fetch 一次")
-                    .bindSelected(state::autoFetchOnStartup)
+                    .bindSelected(editing::autoFetchOnStartup)
             }
             row("Fetch 排除项") {
                 textField()
                     .columns(COLUMNS_LARGE)
-                    .bindText(state::autoFetchExclusions)
+                    .bindText(editing::autoFetchExclusions)
             }
             row {
                 comment("逗号分隔：仓库绝对路径（整仓跳过）或 remote 名（只跳过该 remote）")
             }
             row {
                 checkBox("本地分支落后远程（behind）时通知")
-                    .bindSelected(state::behindTrackerEnabled)
+                    .bindSelected(editing::behindTrackerEnabled)
             }
             row {
                 checkBox("关闭工程时提醒未提交 / 待推送内容")
-                    .bindSelected(state::pendingCheckEnabled)
+                    .bindSelected(editing::pendingCheckEnabled)
             }
         }
         group("分支清理") {
             row("基础分支") {
                 textField()
                     .columns(COLUMNS_MEDIUM)
-                    .bindText(state::branchCleanupBase)
+                    .bindText(editing::branchCleanupBase)
                     .comment("留空自动取 main / master / 当前分支")
             }
             row("排除 glob") {
                 textField()
                     .columns(COLUMNS_LARGE)
-                    .bindText(state::branchCleanupExcludes)
+                    .bindText(editing::branchCleanupExcludes)
             }
             row("陈旧判定（天）") {
                 textField()
                     .columns(COLUMNS_TINY)
-                    .bindIntText(state::branchStaleDays)
+                    .bindIntText(editing::branchStaleDays)
                     .comment("未合并分支超过该天数没有提交，视为陈旧，可被清理")
             }
         }
         group("提交信息") {
             row {
                 checkBox("提交前校验提交信息")
-                    .bindSelected(state::commitMessageCheckEnabled)
+                    .bindSelected(editing::commitMessageCheckEnabled)
             }
             row("必须匹配正则") {
                 textField()
                     .columns(COLUMNS_LARGE)
-                    .bindText(state::commitMessageRegex)
+                    .bindText(editing::commitMessageRegex)
                     .comment("留空不校验，例如 ^(feat|fix|docs|refactor|test|chore)(\\(.+\\))?: .+")
             }
             row {
                 checkBox("必须包含 issue 引用（Issue Navigation）")
-                    .bindSelected(state::commitMessageRequireIssue)
+                    .bindSelected(editing::commitMessageRequireIssue)
+            }
+        }
+        group("Git Flow 风格工作流") {
+            row("生产分支") {
+                textField()
+                    .columns(COLUMNS_MEDIUM)
+                    .bindText(editing::flowProductionBranch)
+            }
+            row("集成分支") {
+                textField()
+                    .columns(COLUMNS_MEDIUM)
+                    .bindText(editing::flowDevelopBranch)
+            }
+            row("分支前缀") {
+                textField().columns(COLUMNS_TINY).bindText(editing::flowFeaturePrefix)
+                textField().columns(COLUMNS_TINY).bindText(editing::flowReleasePrefix)
+                textField().columns(COLUMNS_TINY).bindText(editing::flowHotfixPrefix)
+            }
+            row {
+                comment("依次为 feature / release / hotfix，留空恢复默认前缀")
+            }
+            row("标签前缀 / 远程") {
+                textField().columns(COLUMNS_TINY).bindText(editing::flowTagPrefix)
+                textField().columns(COLUMNS_MEDIUM).bindText(editing::flowRemote)
+            }
+            row {
+                checkBox("完成后推送主干与标签").bindSelected(editing::flowPushOnFinish)
+                checkBox("完成后删除工作分支").bindSelected(editing::flowDeleteOnFinish)
+            }
+            row {
+                checkBox("合并时保留分支拓扑（--no-ff）").bindSelected(editing::flowNoFastForward)
+            }
+            row {
+                comment(
+                    "工作流动作只调用原生 git 命令（checkout / merge / tag / push 等），不依赖 git-flow。" +
+                        "远程名为空时不会执行 fetch / pull / push。"
+                )
             }
         }
         group("远程仓库链接") {
             row("自定义模板") {
                 textField()
                     .columns(COLUMNS_LARGE)
-                    .bindText(state::remoteLinkTemplate)
+                    .bindText(editing::remoteLinkTemplate)
             }
             row {
                 comment(
@@ -128,15 +169,22 @@ class GitSettingsConfigurable : SearchableConfigurable {
                 )
             }
         }
-    }.also { panel = it }
+    }.also {
+        panel = it
+        it.reset()
+    }
 
+    // DialogPanel 比较的是组件里的实时值与上次 apply/reset 的基线：
+    // bindText/bindSelected 只在 apply() 时写回 editing，直接比较副本会漏掉尚未应用的输入。
     override fun isModified(): Boolean = panel?.isModified() ?: false
 
     override fun apply() {
         panel?.apply()
+        GitSettings.getInstance().loadState(editing)
     }
 
     override fun reset() {
+        editing.copyFrom(GitSettings.getInstance().state)
         panel?.reset()
     }
 }

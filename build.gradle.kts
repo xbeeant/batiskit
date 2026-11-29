@@ -120,7 +120,8 @@ intellijPlatform {
     }
 
     pluginVerification {
-        // 只验证「兼容下限 241 / 当前主力 253 / 最新 2026.2」三端。
+        // 验证下限 / 主力 / 最新版本，再验证两个没有 Java 模块的产品：
+        // WebStorm 与 PyCharm 只加载 main plugin.xml，可选依赖的功能不得影响插件启动。
         // 不用默认的 recommended()：它会把 since-build 之后所有 IDE 都拉下来
         // （每个 1GB+ 的 dmg，解压后还要占几倍空间），本地跑一次就要十几 GB。
         // 这个任务只在 CI 里跑；2026.3 GA 后按同样方式补一端即可。
@@ -128,10 +129,18 @@ intellijPlatform {
             current()                                              // 2024.1：下限
             create(IntelliJPlatformType.IntellijIdea, "2025.3")     // 2025.3：主力
             create(IntelliJPlatformType.IntellijIdea, "2026.2")     // 2026.2：最新
+            create(IntelliJPlatformType.WebStorm, "2025.3")         // 无 Java / Database
+            create(IntelliJPlatformType.PyCharm, "2025.3")          // 无 Java 模块
         }
         // 项目历来用了少量平台内部 API（highlightVisitor impl、SimpleDataContext 等），
-        // 这些单独跟踪；这里只让真正影响插件能否加载/运行的兼容性问题使构建失败。
-        failureLevel.set(listOf(VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS))
+        // 这些单独跟踪；这里让兼容性问题与「缺少依赖的类」使构建失败——后者专门守住
+        // WebStorm / PyCharm 上不加载 Java / Database 配置时主插件仍可启动。
+        failureLevel.set(
+            listOf(
+                VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS,
+                VerifyPluginTask.FailureLevel.MISSING_DEPENDENCIES,
+            )
+        )
     }
 
     // 签名与发布只从环境变量 / CI secret 读，仓库里不落任何凭据。

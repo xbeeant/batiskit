@@ -70,7 +70,12 @@ class GitProjectData(private val project: Project) : Disposable {
     }
 
     fun addUpdateListener(listener: Runnable) {
-        updateListeners += listener
+        synchronized(updateListeners) { updateListeners += listener }
+    }
+
+    /** 组件销毁时必须成对解绑，否则每次安装都会留下一个持有已释放对象的闭包 */
+    fun removeUpdateListener(listener: Runnable) {
+        synchronized(updateListeners) { updateListeners -= listener }
     }
 
     /** 文件所属仓库的状态；嵌套仓库按最长根目录命中 */
@@ -96,7 +101,8 @@ class GitProjectData(private val project: Project) : Disposable {
                 ApplicationManager.getApplication().invokeLater {
                     // 最近分支记录是 @State 数据，只在 EDT 修改，避免与持久化线程并发
                     snapshot.forEach { RecentBranches.getInstance().record(it.rootPath, it.branch) }
-                    updateListeners.forEach { runCatching { it.run() } }
+                    synchronized(updateListeners) { updateListeners.toList() }
+                        .forEach { runCatching { it.run() } }
                 }
             } catch (e: Exception) {
                 // 以前整段吞掉：git 失败 / NPE 后状态栏会长期停在旧快照且零线索

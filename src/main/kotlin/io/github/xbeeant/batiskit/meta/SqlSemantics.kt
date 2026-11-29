@@ -45,7 +45,11 @@ object SqlSemantics {
 
     private val XML_COMMENT = Regex("""<!--[\s\S]*?-->""")
     private val PLACEHOLDER = Regex("""(?:#|\$)\{[^}]*\}""")
-    private val XML_TAG = Regex("""</?[A-Za-z_][^>]*>""")
+    /**
+     * XML 标签：引号内的 `>` 是属性值的一部分，不能当标签结束。
+     * 三个分支按首字符互斥（非引号非 `>` / 双引号串 / 单引号串），不会回溯爆炸。
+     */
+    private val XML_TAG = Regex("""</?[A-Za-z_](?:[^>"']|"[^"]*"|'[^']*')*>""")
     private val LINE_COMMENT = Regex("""--[^\n\r]*""")
     private val BLOCK_COMMENT = Regex("""/\*[\s\S]*?\*/""")
 

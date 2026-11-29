@@ -16,10 +16,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.psi.JavaPsiFacade
-import com.intellij.psi.PsiClass
 import com.intellij.psi.PsiElement
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.util.Alarm
@@ -38,6 +35,7 @@ import io.github.xbeeant.batiskit.ui.components.SearchField
 import io.github.xbeeant.batiskit.ui.components.StatusBarPanel
 import io.github.xbeeant.batiskit.console.FilterQuery
 import io.github.xbeeant.batiskit.console.GrepConsoleService
+import io.github.xbeeant.batiskit.console.JavaPsiNavigation
 import io.github.xbeeant.batiskit.console.LogEntry
 import io.github.xbeeant.batiskit.console.LogLevel
 import io.github.xbeeant.batiskit.console.LogLinkScanner
@@ -496,33 +494,26 @@ class GrepConsolePanel(private val project: Project) : Disposable {
     }
 
     private fun navigateToReference(project: Project, reference: String) {
+        val navigation = JavaPsiNavigation.getInstance() ?: return
         val dot = reference.lastIndexOf('.')
         if (dot <= 0) {
-            navigateToClass(project, reference)
+            navigateToClass(project, reference, navigation)
             return
         }
         val fqn = reference.substring(0, dot)
         val memberName = reference.substring(dot + 1)
         val target = ReadAction.compute<PsiElement?, RuntimeException> {
-            val psiClass = JavaPsiFacade.getInstance(project).findClass(fqn, GlobalSearchScope.allScope(project))
-                ?: JavaPsiFacade.getInstance(project).findClass(reference, GlobalSearchScope.allScope(project))
-            if (psiClass == null) {
-                null
-            } else {
-                psiClass.findMethodsByName(memberName, true).firstOrNull()
-                    ?: psiClass.findFieldByName(memberName, true)
-                    ?: psiClass.findInnerClassByName(memberName, false)
-                    ?: psiClass
-            }
+            navigation.findMember(project, fqn, memberName)
+                ?: navigation.findClass(project, reference)
         }
         if (target != null) {
             navigateToElement(project, target)
         }
     }
 
-    private fun navigateToClass(project: Project, fqn: String) {
-        val target = ReadAction.compute<PsiClass?, RuntimeException> {
-            JavaPsiFacade.getInstance(project).findClass(fqn, GlobalSearchScope.allScope(project))
+    private fun navigateToClass(project: Project, fqn: String, navigation: JavaPsiNavigation) {
+        val target = ReadAction.compute<PsiElement?, RuntimeException> {
+            navigation.findClass(project, fqn)
         }
         if (target != null) {
             navigateToElement(project, target)

@@ -13,7 +13,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.xml.XmlFile
-import io.github.xbeeant.batiskit.navigation.MapperXmlResolver
+import com.intellij.psi.xml.XmlTag
 
 /**
  * 从一条 MyBatis 控制台日志跳到它对应的 Mapper XML 语句标签。
@@ -24,6 +24,12 @@ import io.github.xbeeant.batiskit.navigation.MapperXmlResolver
  *  - 明显领先时直接跳，多个相近语句时弹列表让用户选，避免「猜错了还一声不吭」。
  */
 object MapperStatementNavigator {
+
+    /** 与 MapperXmlResolver 同规则，但只用平台 XML PSI：日志跳转在没有 Java 模块的 IDE 里也要能用 */
+    private val STATEMENT_TAGS = setOf("select", "insert", "update", "delete")
+
+    private fun isStatementTag(tag: XmlTag): Boolean =
+        tag.name in STATEMENT_TAGS && !tag.getAttributeValue("id").isNullOrBlank()
 
     data class NavItem(
         val candidate: SqlStatementMatcher.Candidate,
@@ -58,7 +64,7 @@ object MapperStatementNavigator {
         val out = mutableListOf<NavItem>()
         mappers.forEach { (vf, root, namespace) ->
             root.subTags.forEach { tag ->
-                if (!MapperXmlResolver.isStatementTag(tag)) return@forEach
+                if (!isStatementTag(tag)) return@forEach
                 val id = tag.getAttributeValue("id")?.trim().orEmpty()
                 if (id.isEmpty()) return@forEach
                 val fqn = if (namespace.isEmpty()) id else "$namespace.$id"

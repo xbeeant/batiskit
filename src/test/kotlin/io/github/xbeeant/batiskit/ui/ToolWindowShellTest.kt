@@ -55,14 +55,20 @@ class ToolWindowShellTest {
     @Test
     fun `所有瞬时动作都直接可见且文字完整`() {
         val actions = listOf("重新加载", "复制全部", "清空", "导入剪贴板日志", "清空筛选")
-        val (shell, _) = buildShell("Spring API", actions)
-        val labels = descendants(shell.component)
-            .filterIsInstance<ActionLink>()
-            .map { it.text }
-            .toList()
+        // 回调真实计数：原来这里全是空实现，只断言按钮文字，点击没被触发也不会失败
+        val fired = mutableListOf<String>()
+        val content = JPanel(BorderLayout()).apply { add(JBLabel("  GET   /api/orders"), BorderLayout.NORTH) }
+        val shell = ToolWindowShell("Spring API", content)
+        shell.setActions(actions.map { action ->
+            ToolWindowShell.Action(action, "提示：$action") { fired += action }
+        })
+        val links = descendants(shell.component).filterIsInstance<ActionLink>().toList()
+        val labels = links.map { it.text }
         actions.forEach { action ->
             assertTrue("动作「$action」被折叠进菜单或文字丢失：$labels", action in labels)
         }
+        links.first { it.text == actions.first() }.doClick()
+        assertEquals("点击动作应触发对应回调", listOf(actions.first()), fired)
     }
 
     @Test

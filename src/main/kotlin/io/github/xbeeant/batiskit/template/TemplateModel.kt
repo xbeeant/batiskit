@@ -23,6 +23,25 @@ object TemplateModel {
     /** 列 Map 里藏原始对象的键：模板用不到，`util.*` 靠它取回 [ColumnInfo] */
     private const val SOURCE = "_src"
 
+    /**
+     * [build] 放入模型的顶层键（顺序即模型顺序，唯一来源）。
+     *
+     * 工作台补全 / 未定义变量检查用的 [TemplateCatalog.TOP_LEVEL_KEYS] 从这张表派生，
+     * 中文说明留在 TemplateCatalog，键名不再手工维护两份。
+     */
+    val TOP_LEVEL_KEYS: List<String> = listOf(
+        "table", "entity", "keyType", "pkParameterType", "controllerPath",
+        "basePackageDir", "mapperXmlDir", "package", "cfg", "columns",
+        "tableColumns", "baseColumns", "blobColumns", "hasBlobColumns", "insertAllColumns",
+        "layeredColumns", "queryColumns", "entitySideColumns", "insertColumns", "updatableColumns",
+        "tableUpdatableColumns", "pkColumns", "hasPk", "singlePk", "pkColumn",
+        "hasBatch", "hasBatchByPk", "hasQuery", "empty", "excludedBaseFields",
+        "hasVersion", "hasBlobs", "noTransferColumns", "api", "apiShort",
+        "injectionAnnotation", "injectionImport", "idType", "generateCrud", "isMybatisPlus",
+        "author", "date", "dialect", "framework", "util", "str",
+        "Model", "model", "TableComment", "tableName", "tableNameKebab", "key"
+    )
+
     fun build(table: TableInfo, ctx: GenContext): Map<String, Any?> {
         val model = MapperModel(table, ctx)
         val cfg = ctx.config
@@ -43,7 +62,7 @@ object TemplateModel {
         /** 去表前缀的原始表名：t_access_log -> access_log */
         val baseTableName = Naming.baseTableName(table.tableName, cfg.tablePrefixes)
 
-        val root = linkedMapOf<String, Any?>(
+        val values = mapOf<String, Any?>(
             "table" to mapOf(
                 "name" to table.tableName,
                 "comment" to table.comment,
@@ -107,17 +126,20 @@ object TemplateModel {
             "framework" to ctx.framework.name,
             "util" to util(model, ctx),
             /** 字符串处理函数（$str.camel / snake / urlEncode / join …），与编辑器右键共用一套算法 */
-            "str" to stringTemplateFunctions()
+            "str" to stringTemplateFunctions(),
+            // 大括号占位符的短名字（见 TemplatePlaceholders.NAMES）：
+            // 只在这里给别名，模板里写 `{Model}` 全靠编译前降级成 `${entity}`，引擎不认识这些名字
+            "Model" to table.entityName,
+            "model" to table.entityName.replaceFirstChar { it.lowercaseChar() },
+            "TableComment" to table.comment,
+            "tableName" to baseTableName,
+            "tableNameKebab" to Naming.kebab(baseTableName),
+            "key" to ctx.keyType(table)
         )
 
-        // 大括号占位符的短名字（见 TemplatePlaceholders.NAMES）：
-        // 只在这里给别名，模板里写 `{Model}` 全靠编译前降级成 `${entity}`，引擎不认识这些名字
-        root["Model"] = table.entityName
-        root["model"] = table.entityName.replaceFirstChar { it.lowercaseChar() }
-        root["TableComment"] = table.comment
-        root["tableName"] = baseTableName
-        root["tableNameKebab"] = Naming.kebab(baseTableName)
-        root["key"] = ctx.keyType(table)
+        // 键与顺序只由 TOP_LEVEL_KEYS 决定，这里只填值；新增键时两边各补一处，顺序不再重复维护
+        val root = linkedMapOf<String, Any?>()
+        TOP_LEVEL_KEYS.forEach { root[it] = values.getValue(it) }
 
         // 排版块：内容本身就是模板（资源根的 blocks/*.tpl），这里只是把它们渲染好放进模型，
         // 模板里写 `{fields}` 就等于把整段字段声明搬过来

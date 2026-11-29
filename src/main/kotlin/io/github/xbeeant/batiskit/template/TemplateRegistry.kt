@@ -4,6 +4,7 @@ import io.github.xbeeant.batiskit.config.GenerationConfig
 import io.github.xbeeant.batiskit.config.TargetFramework
 import io.github.xbeeant.batiskit.config.frameworkEnum
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.jar.JarFile
 
 /**
@@ -139,7 +140,7 @@ object TemplateRegistry {
             }
             specs.forEach { merged[keyOf(it.set, it.id)] = it }
         }
-        problemSnapshot = found
+        problemSnapshots[basePath.orEmpty()] = found
         return merged.values.sortedWith(compareBy({ it.order }, { it.id }))
     }
 
@@ -233,15 +234,17 @@ object TemplateRegistry {
     fun find(id: String, basePath: String? = null): TemplateSpec? = all(basePath).firstOrNull { it.id == id }
 
     /**
-     * 解析失败等需要展示给用户的问题：文件（或模板 id） → 原因。
+     * 解析失败等需要展示给用户的问题：项目根 →（文件 / 模板 id → 原因）。
      *
-     * 每次 [all] 重建一份快照再整体替换，读到的永远是自洽的一份（生成在后台线程跑、
-     * 展示在 EDT，不必担心读到清空到一半的 map）。
+     * 快照按项目根隔离：**生成在后台线程跑、展示在 EDT，且两个工程可能同时打开**，
+     * 共用一份会被后一次扫描覆盖掉另一个工程的问题列表。每次 [all] 只整体替换自己那一份，
+     * 读到的永远是自洽的一份。IDE 里工程数量有限，这里不做过期清理。
      */
-    @Volatile
-    private var problemSnapshot: Map<String, String> = emptyMap()
+    private val problemSnapshots = ConcurrentHashMap<String, Map<String, String>>()
 
-    val problems: Map<String, String> get() = problemSnapshot
+    /** [basePath] 为 null（设置页 / 单测，没有项目上下文）时用空串作键 */
+    fun problems(basePath: String? = null): Map<String, String> =
+        problemSnapshots[basePath.orEmpty()] ?: emptyMap()
 
     // ------------------------------------------------------------------ 渲染
 

@@ -1,0 +1,49 @@
+<!-- 由 plugin-java.xml 的 optional depends 引入：只有 Java + Database 同时存在才加载。
+     表结构取自 Database 视图的 DAS 元数据，代码写入依赖 Java PSI，二者缺一不可。 -->
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Settings → Tools → Batis Kit → Mapper 辅助：自动发现开关 / 导航开关 / 字段补全 / 前缀规则 / 表名映射 / 记忆状态 -->
+        <applicationConfigurable parentId="io.github.xbeeant.batiskit"
+                                 id="io.github.xbeeant.batiskit.mapper.assist.settings"
+                                 displayName="Mapper 辅助"
+                                 instance="io.github.xbeeant.batiskit.settings.MapperAssistSettingsConfigurable"/>
+
+        <!-- Mapper XML 参数提示：# / $ 起手、#{...} / ${...} 属性路径、OGNL 属性、foreach item。
+             SQL 注册用于 IDE 把语句正文注入成 SQL 的情况——此时光标 PSI 属于注入文件，
+             contributor 会先把位置映射回宿主 XML（参考 MybatisX / Free-Mybatis-Tool 的做法） -->
+        <completion.contributor language="XML"
+                                implementationClass="io.github.xbeeant.batiskit.completion.MapperParamCompletionContributor"/>
+        <completion.contributor language="SQL" order="first"
+                                implementationClass="io.github.xbeeant.batiskit.completion.MapperParamCompletionContributor"/>
+
+        <!-- 表字段补全：SQL 正文里的标识符与 column 属性值（列来自 Database 快照 / 实体类 / resultMap） -->
+        <completion.contributor language="XML"
+                                implementationClass="io.github.xbeeant.batiskit.completion.MapperColumnCompletionContributor"/>
+    </extensions>
+
+    <actions>
+        <action id="BatisKit.Generate"
+                class="io.github.xbeeant.batiskit.action.GenerateCodeAction"
+                text="生成代码（Batis Kit）" icon="AllIcons.Actions.Execute"
+                description="按选中的模板方案生成整套分层代码，写入前可预览并勾选变更">
+            <add-to-group group-id="DatabaseViewPopupMenu" anchor="first"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="shift meta G"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="shift control G"/>
+        </action>
+
+        <action id="BatisKit.CompareTable"
+                class="io.github.xbeeant.batiskit.action.CompareTableAction"
+                text="比对已生成代码（Batis Kit）" icon="AllIcons.Actions.Diff"
+                description="双向比对表结构与已生成代码，并可按模板选择性重新生成">
+            <add-to-group group-id="DatabaseViewPopupMenu" anchor="after" relative-to-action="BatisKit.Generate"/>
+        </action>
+
+        <!-- 弹窗模板预览：只预览并复制，不写文件；表结构与代码生成共用同一读取器 -->
+        <action id="BatisKit.GeneratePopupPreview"
+                class="io.github.xbeeant.batiskit.frontend.GeneratePopupPreviewAction"
+                text="模板代码预览（Batis Kit）" icon="AllIcons.Actions.Copy"
+                description="按所选表字段用弹窗模板生成代码，支持内置 / 用户 / 工程模板，勾选字段后分页预览并复制">
+            <add-to-group group-id="DatabaseViewPopupMenu" anchor="after" relative-to-action="BatisKit.CompareTable"/>
+        </action>
+    </actions>
+</idea-plugin>

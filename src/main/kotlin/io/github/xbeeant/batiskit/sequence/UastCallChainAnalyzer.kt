@@ -1,17 +1,11 @@
 package io.github.xbeeant.batiskit.sequence
 
-import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ModuleRootManager
-import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.psi.PsiClass
 import com.intellij.psi.PsiClassType
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiMethod
 import com.intellij.psi.PsiModifier
-import com.intellij.psi.search.GlobalSearchScope
-import com.intellij.psi.search.searches.OverridingMethodsSearch
-import com.intellij.psi.util.PsiUtilCore
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UElement
 import org.jetbrains.uast.UIfExpression
@@ -304,7 +298,7 @@ class UastCallChainAnalyzer(
         for (entry in calls) {
             if (depth >= options.maxDepth) continue
             if (options.limitReached(diagram.messages.size)) {
-                noteTruncated(diagram, caller)
+                SequenceAnalysisSupport.noteTruncated(diagram, caller, options.maxMessages)
                 break
             }
             val call = entry.call
@@ -367,7 +361,7 @@ class UastCallChainAnalyzer(
                 }
             }
 
-            val inProject = target.cls?.let(::isProjectClass) == true
+            val inProject = target.cls?.let { SequenceAnalysisSupport.isProjectClass(it, project) } == true
             if (!recursive && depth < options.maxDepth && (!options.projectOnly || inProject)) {
                 stack.addLast(key)
                 try {
@@ -409,7 +403,7 @@ class UastCallChainAnalyzer(
         for (impl in impls) {
             if (depth >= options.maxDepth) break
             if (options.limitReached(diagram.messages.size)) {
-                noteTruncated(diagram, caller)
+                SequenceAnalysisSupport.noteTruncated(diagram, caller, options.maxMessages)
                 break
             }
             if (options.skipBasicClasses &&
@@ -448,7 +442,7 @@ class UastCallChainAnalyzer(
                 diagram.messages[index].endIndex = dbLast
             }
 
-            val inProject = impl.cls?.let(::isProjectClass) == true
+            val inProject = impl.cls?.let { SequenceAnalysisSupport.isProjectClass(it, project) } == true
             if (!recursive && depth < options.maxDepth && (!options.projectOnly || inProject)) {
                 stack.addLast(key)
                 try {
@@ -481,29 +475,13 @@ class UastCallChainAnalyzer(
     private fun implementations(info: MethodInfo): List<MethodInfo> {
         if (!options.smartInterface || !info.isAbstract || info.body != null) return emptyList()
         return runCatching {
-            OverridingMethodsSearch.search(info.javaMethod, GlobalSearchScope.projectScope(project), true)
-                .findAll()
-                .filter { it.body != null && it.containingClass?.isInterface != true }
-                .distinctBy {
+            SequenceAnalysisSupport
+                .implementationsOf(info.javaMethod, project) {
                     "${it.containingClass?.qualifiedName ?: it.containingClass?.name}.${it.name}" +
                         "(${it.parameterList.parametersCount})"
                 }
                 .map { methodInfo(it) }
         }.getOrDefault(emptyList())
-    }
-
-    private fun isProjectClass(cls: PsiClass): Boolean {
-        val vFile = PsiUtilCore.getVirtualFile(cls) ?: return false
-        if (!ProjectFileIndex.getInstance(project).isInContent(vFile)) return false
-        val module = ModuleUtilCore.findModuleForPsiElement(cls) ?: return true
-        val sdkHome = ModuleRootManager.getInstance(module).sdk?.homePath ?: return true
-        return !vFile.path.startsWith(sdkHome)
-    }
-
-    private fun noteTruncated(diagram: SequenceDiagram, at: String) {
-        if (diagram.truncated) return
-        diagram.truncated = true
-        note(diagram, at, "已达到 ${options.maxMessages} 条消息上限，剩余调用被截断", null)
     }
 
     private fun note(diagram: SequenceDiagram, at: String, text: String, nav: PsiElement?) {

@@ -23,7 +23,16 @@ object SqlRestorer {
 
     private val NUMERIC_TYPE = Regex("""(?:[a-z]*int(?:eger)?|long|short|double|float|decimal|number|biginteger|byte)$""")
 
-    private val DATE_TO_STRING = SimpleDateFormat("EEE MMM dd HH:mm:ss zzz yyyy", Locale.ENGLISH)
+    /**
+     * `SimpleDateFormat` 内部持有可变 Calendar，不能跨线程共享：这里的调用方横跨 EDT、
+     * 后台还原任务和纯 JVM 单测。用 ThreadLocal 给每条线程一份，行为与原来完全一致。
+     */
+    private val DATE_INPUT = ThreadLocal.withInitial {
+        SimpleDateFormat("EEE MMM dd HH:mm:ss zzz yyyy", Locale.ENGLISH)
+    }
+    private val DATE_OUTPUT = ThreadLocal.withInitial {
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH)
+    }
 
     /**
      * 解析 `==> Parameters:` 后面的参数串。
@@ -160,8 +169,8 @@ object SqlRestorer {
         if (!normalizeDate) {
             return value
         }
-        val parsed = runCatching { DATE_TO_STRING.parse(value) }.getOrNull() ?: return value
-        return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH).format(parsed)
+        val parsed = runCatching { DATE_INPUT.get().parse(value) }.getOrNull() ?: return value
+        return DATE_OUTPUT.get().format(parsed)
     }
 
     // ------------------------------------------------------------------ 扫描辅助

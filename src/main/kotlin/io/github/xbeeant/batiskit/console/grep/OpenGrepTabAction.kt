@@ -148,7 +148,7 @@ class OpenGrepTabAction :
                         console.clear()
                     }
                 }
-            }, parent)
+            }, consolePanel)
         }
 
         // 回放先占位并缓存实时输出，随后挂上转发：回放结束会把期间的新行按序补印

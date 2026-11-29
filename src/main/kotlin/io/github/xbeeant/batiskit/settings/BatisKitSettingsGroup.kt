@@ -24,7 +24,7 @@ import javax.swing.JPanel
  * Settings → Tools → **Batis Kit** 的父节点。
  *
  * 本身没有表单状态（不标脏、不写盘，避免影响子页的 Apply / Reset），只做两件事：
- * 说明十个子页各管什么，以及承载整组设置的「导入 / 导出 / 恢复默认」。
+ * 说明各子页管什么，以及承载整组设置的「导入 / 导出 / 恢复默认」。
  * 后者直接写各服务的 `loadState()`，不需要把子页逐个打开点 Apply。
  */
 class BatisKitettingsGroup : SearchableConfigurable {
@@ -42,9 +42,10 @@ class BatisKitettingsGroup : SearchableConfigurable {
                 """
                 <html>
                 <h2>Batis Kit</h2>
-                <p>插件的十组设置都收在这个节点下，从左侧选择子项即可修改：</p>
+                <p>插件的设置都收在这个节点下，从左侧选择子项即可修改：</p>
                 <ul>
                   <li><b>Generator</b>：代码生成的默认配置、模板方案与写入策略</li>
+                  <li><b>AI Commit</b>：OpenAI 兼容 provider、API Key（存系统凭据库）与自定义 prompt；大量文件按预算分批 Map-Reduce</li>
                   <li><b>JSON → Java 对象</b>：JSON 转 POJO 的全局默认值</li>
                   <li><b>Rainbow Brackets</b>：彩虹括号的开关、循环层数与语言白名单</li>
                   <li><b>Git Toolbox</b>：行尾 blame、自动 fetch、分支清理与提交校验</li>
@@ -73,7 +74,7 @@ class BatisKitettingsGroup : SearchableConfigurable {
 
     private fun export() {
         val descriptor = FileSaverDescriptor(
-            "导出 Batis Kit 设置", "把十组偏好保存为一个 XML 文件（不含模板与最近分支）", "xml"
+            "导出 Batis Kit 设置", "把各组偏好保存为一个 XML 文件（不含模板、最近分支与 API Key）", "xml"
         )
         val wrapper = FileChooserFactory.getInstance()
             .createSaveFileDialog(descriptor, null as Project?)
@@ -119,7 +120,7 @@ class BatisKitettingsGroup : SearchableConfigurable {
     private fun resetDefaults() {
         val answer = JOptionPane.showConfirmDialog(
             root,
-            "把十组偏好设置全部恢复为默认值？\n用户模板、项目模板与最近分支记录不受影响。",
+            "把各组偏好设置全部恢复为默认值？\n用户模板、项目模板与最近分支记录不受影响。",
             "恢复默认设置",
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.WARNING_MESSAGE

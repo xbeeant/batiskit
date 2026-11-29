@@ -112,7 +112,7 @@ object CodeGenerator {
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()
 
-        TemplateRegistry.problems.forEach { (name, reason) ->
+        TemplateRegistry.problems(basePath).forEach { (name, reason) ->
             warnings += "模板 $name 不可用：$reason"
         }
         if (allSpecs.isEmpty()) {

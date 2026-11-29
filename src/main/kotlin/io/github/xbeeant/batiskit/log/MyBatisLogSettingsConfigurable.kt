@@ -3,8 +3,6 @@ package io.github.xbeeant.batiskit.log
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogPanel
-import com.intellij.ui.components.JBTextField
-import com.intellij.ui.dsl.builder.Cell
 import com.intellij.ui.dsl.builder.COLUMNS_MEDIUM
 import com.intellij.ui.dsl.builder.COLUMNS_TINY
 import com.intellij.ui.dsl.builder.bindIntText
@@ -28,9 +26,6 @@ class MyBatisLogSettingsConfigurable(private val project: Project) : SearchableC
     private val state = MyBatisLogSettings.getInstance().state
 
     private var panel: DialogPanel? = null
-
-    private lateinit var preparingCell: Cell<JBTextField>
-    private lateinit var parametersCell: Cell<JBTextField>
 
     override fun getDisplayName(): String = "MyBatis Log"
 
@@ -75,19 +70,19 @@ class MyBatisLogSettingsConfigurable(private val project: Project) : SearchableC
         }
         group(message("settings.group.parsing")) {
             row(message("settings.preparing")) {
-                preparingCell = textField()
+                val cell = textField()
                     .columns(COLUMNS_MEDIUM)
                     .bindText(state::preparingPrefix)
                 button(message("settings.reset")) {
-                    preparingCell.component.text = MyBatisLogConfig.DEFAULT_PREPARING
+                    cell.component.text = MyBatisLogConfig.DEFAULT_PREPARING
                 }
             }
             row(message("settings.parameters")) {
-                parametersCell = textField()
+                val cell = textField()
                     .columns(COLUMNS_MEDIUM)
                     .bindText(state::parametersPrefix)
                 button(message("settings.reset")) {
-                    parametersCell.component.text = MyBatisLogConfig.DEFAULT_PARAMETERS
+                    cell.component.text = MyBatisLogConfig.DEFAULT_PARAMETERS
                 }
             }
             row { comment(message("settings.prefix.tip")) }
@@ -113,21 +108,16 @@ class MyBatisLogSettingsConfigurable(private val project: Project) : SearchableC
 
     override fun apply() {
         panel?.apply()
+        // apply 后又改写了 state：必须把收敛后的值同步回组件与比较基线，否则 isModified 永远为真
         state.maxEntries = state.maxEntries.coerceAtLeast(20)
         state.maxLineLength = state.maxLineLength.coerceAtLeast(0)
-        // 前缀留空时回写默认值，并同步输入框，避免 isModified 一直为真
         if (state.preparingPrefix.isBlank()) {
             state.preparingPrefix = MyBatisLogConfig.DEFAULT_PREPARING
-            if (::preparingCell.isInitialized) {
-                preparingCell.component.text = MyBatisLogConfig.DEFAULT_PREPARING
-            }
         }
         if (state.parametersPrefix.isBlank()) {
             state.parametersPrefix = MyBatisLogConfig.DEFAULT_PARAMETERS
-            if (::parametersCell.isInitialized) {
-                parametersCell.component.text = MyBatisLogConfig.DEFAULT_PARAMETERS
-            }
         }
+        panel?.reset()
         MyBatisLogService.getInstance(project).settingsChanged()
     }
 

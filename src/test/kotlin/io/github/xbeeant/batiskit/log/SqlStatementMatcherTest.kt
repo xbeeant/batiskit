@@ -57,9 +57,19 @@ class SqlStatementMatcherTest {
     fun `不相关的表与列不进入候选`() {
         val other = candidate("selectOrders", "SELECT order_no FROM t_order WHERE user_id = #{userId}")
         val score = SqlStatementMatcher.score(logSql, other.sql)
-        assertTrue("不相关 SQL 应低于阈值，实际 $score", score < SqlStatementMatcher.MIN_SCORE)
+        assertEquals("完全不相关应得 0 分", 0, score)
         assertTrue(SqlStatementMatcher.rank(logSql, listOf(other)).isEmpty())
         assertEquals(0, SqlStatementMatcher.score(logSql, ""))
+    }
+
+    @Test
+    fun `结构相似但无关的低分候选不会因阈值下调被误收`() {
+        // 与日志共享 name 列和 SELECT 动词，但属于另一张表；分数落在 1~44 的敏感区间。
+        val lookalike = candidate("selectOrderByName", "SELECT name FROM t_order WHERE order_id = #{orderId}")
+        val score = SqlStatementMatcher.score(logSql, lookalike.sql)
+
+        assertTrue("应落在低分敏感区，实际 $score", score in 2..44)
+        assertTrue("低于 45 的候选必须被过滤，实际 $score", SqlStatementMatcher.rank(logSql, listOf(lookalike)).isEmpty())
     }
 
     @Test
@@ -71,7 +81,7 @@ class SqlStatementMatcherTest {
 
         assertTrue(ranked.isNotEmpty())
         assertTrue("只保留可信候选", ranked.none { it.candidate.id == "selectOrders" })
-        assertTrue(ranked.all { it.score >= SqlStatementMatcher.MIN_SCORE })
+        assertTrue(ranked.all { it.score >= 45 })
         assertTrue("分数降序", ranked.zipWithNext().all { (a, b) -> a.score >= b.score })
         assertEquals(2, SqlStatementMatcher.rank(logSql, listOf(exact, similar, unrelated), limit = 2).size)
     }
@@ -102,7 +112,7 @@ class SqlStatementMatcherTest {
         """.trimIndent()
         assertTrue(
             "动态 SQL 仍应匹配，实际 ${SqlStatementMatcher.score(logSql, dynamic)}",
-            SqlStatementMatcher.score(logSql, dynamic) >= SqlStatementMatcher.MIN_SCORE
+            SqlStatementMatcher.score(logSql, dynamic) >= 45
         )
     }
 

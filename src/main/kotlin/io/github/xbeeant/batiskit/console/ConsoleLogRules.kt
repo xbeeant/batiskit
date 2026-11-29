@@ -1,5 +1,7 @@
 package io.github.xbeeant.batiskit.console
 
+import io.github.xbeeant.batiskit.support.SafeRegex
+
 import java.awt.Color
 
 /**
@@ -194,8 +196,11 @@ data class HighlightRule(
             val flags = buildSet {
                 if (!caseSensitive) add(RegexOption.IGNORE_CASE)
             }
-            val result = runCatching {
-                if (isRegex) pattern.toRegex(flags) else Regex.escape(pattern).toRegex(flags)
+            val result = if (isRegex) {
+                SafeRegex.compile(pattern, flags)
+            } else {
+                // 字面量模式 escape 后不含任何量词，不可能回溯爆炸
+                runCatching { Regex.escape(pattern).toRegex(flags) }
             }
             if (COMPILED.size > 128) COMPILED.clear()
             COMPILED[key] = result
@@ -544,9 +549,12 @@ class LogRuleFilter(rules: List<FilterRule>) {
         } else {
             Regex.escape(pattern)
         }
-        return runCatching {
-            if (caseSensitive) effective.toRegex() else effective.toRegex(RegexOption.IGNORE_CASE)
-        }.getOrNull()
+        val flags = if (caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
+        return if (isRegex) {
+            SafeRegex.compile(pattern, flags).getOrNull()
+        } else {
+            runCatching { effective.toRegex(flags) }.getOrNull()
+        }
     }
 
     companion object {

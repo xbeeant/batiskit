@@ -6,6 +6,15 @@ Marketplace 的 change-notes 由 `build.gradle.kts` 从 `[Unreleased]` 的条目
 
 ## [Unreleased]
 
+### AI Commit
+
+- **提交工具栏一键生成 commit message（OpenAI 兼容协议）**：入口放在系统「显示提交消息历史」按钮左侧，按提交面板勾选的变更与未跟踪文件生成结果，可编辑后再回填提交框；不再占用 Before Commit 配置区。支持 OpenAI / DeepSeek / Ollama / 自建网关等任意兼容 `/chat/completions` 的服务，可配置多个 provider 并随时切换；API Key 存系统凭据库（PasswordSafe），不进 XML 设置文件，导入导出不泄漏。
+- **内置四套 Git commit 提示词预设**：Settings → Tools → Batis Kit → AI Commit 的「内置模板」下拉可直接载入 Conventional Commits（中文 / English）、简洁中文（单行优先）、Gitmoji + Conventional；四段 System / Map / Reduce / Final 模板会一并填入且仍可编辑，手动修改后自动标记为自定义。占位符 `{diff}` `{summaries}` `{files}` `{count}` `{extra}` 保持兼容。
+- **自定义各阶段 prompt 与上下文预算**：同一页可编辑四段 prompt 与额外要求；每段自定义内容优先，空白段独立回退到所选基础预设。输入预算、单文件 diff 上限、每批文件数均可配。
+- **大量文件按 Map-Reduce 分层摘要**：文件先按预算分批各自生成摘要，摘要仍超预算时继续归并，收敛到一份后再生成最终 message；单文件超长 diff 保留头尾并标记省略，LCS 精简为变更行 + 上下文，超大输入降级为全删全增避免 O(n²)。生成全程可取消，失败只提示、不阻断提交。
+- **内置模板状态改为显式模式**：`AiCommitPromptMode` 明确区分 Preset / Custom，state 只存基础预设 id 与真正改过的段落 override；旧版本物化整段模板的配置在加载时一次性迁移，设置页不再靠文本相等反推是否自定义。未跟踪文件按字符上限读取，超过 40 行或读取上限时明确标记省略。
+- **生成链路边界收紧**：provider 的超时配置真正传到传输层；占位符改为单遍替换，diff 里出现 `{summaries}` 等 token 不会再被二次改写；Reduce 的兜底合并与 Final 阶段同样受上下文预算约束；切换 / 删除 provider 后点 OK 不再被静默丢弃。
+
 ### 代码生成与模板
 
 - **两套纯模板方案 `mybatis-pure` / `mybatis-plus-pure`**：不继承任何内部基类，可直接用于干净工程。纯 MyBatis 方案以纯 POJO 实体 + 显式 CRUD 接口与 XML 覆盖 12 个方法；纯 MyBatis-Plus 方案 Mapper 只继承 `BaseMapper`、用 `QueryWrapper` 拼条件、无需 XML。两套产物的路径与 Service 方法签名一致，可在「模板方案」下拉里直接切换。
@@ -48,10 +57,26 @@ Marketplace 的 change-notes 由 `build.gradle.kts` 从 `[Unreleased]` 的条目
 - **Alt+Enter 意图列表与编辑器右键菜单逐项对齐**：意图文案改为取右键动作 `update()` 后的 presentation，补齐「搜索全部转换…」与三个子菜单，删掉右键里不存在的总入口；模块开关关闭时两者一并隐藏。
 - **右键入口收拢 + 快捷键按平台拆分**：编辑器 / 项目视图的入口统一收进一个子菜单；平台相关的快捷键分别注册 macOS 与 Windows / Linux 两份，Database 视图与 Run 控制台的入口保持独立。
 
+### Git 工作流
+
+- **新增 Git Flow 风格工作流（不依赖 git-flow）**：入口在 Git 主菜单与状态栏 Git Toolbox 快捷菜单，不再从编辑器右键触发；提供初始化 develop、分别开始 feature / release / hotfix、完成当前分支与中止合并。所有操作只用原生 git 命令（`checkout` / `merge --no-ff` / `tag` / `push` / `branch -d`），经 git4idea 执行以支持 IDE 的认证配置；执行前检查工作区是否干净，弹窗展示完整命令序列，任一步失败即停止并提示 `git merge --abort`。生产 / 集成分支、三类前缀、标签前缀、远程、是否推送与删除均可在 Git Toolbox 设置页配置。无文件上下文且工程含多个仓库时显式选择目标仓库，确认弹窗展示仓库路径；状态栏快捷菜单在打开 Git Flow 前关闭自身，避免弹窗叠加。
+- **Git Flow 新建分支一步到位**：feature / release / hotfix 各自是独立动作，直接进入名称输入，不再「先选开始、再选类型」；输入框按类型给出正确短名示例（feature=`login`、release=`1.2`、hotfix=`1.2.1`）并展示将创建的完整分支名和基础分支，误填完整分支名也会自动去掉前缀。命令计划使用类型化 `GitFlowCommand`，执行器不再二次解析字符串；`git status --porcelain` 检查搬进后台任务，不再阻塞 EDT。
+- **Git Toolbox 设置页修改后 Apply 不亮**：脏状态改由 DialogPanel 读取输入框实时值判断；此前直接比较绑定副本，导致「生产分支 main → master」等文本修改不被识别，现在修改即可应用、重置也能正确回填。
+
+### 前端辅助
+
+- **按数据库表生成 Ant Design Table columns**：Database 视图右键新增「模板代码预览（Batis Kit）」，支持多选表；读取同一份 DAS 字段元数据，弹窗里逐列勾选并切换 antd Table `ColumnsType` / ProTable `ProColumns`、TypeScript / JavaScript、注释标题、原始列名 `dataIndex`、`sorter`、空值 `render` 与 `Record` 接口，下方实时预览最终代码，点「复制到剪贴板」即可，**不写入任何文件**。类型映射（number / string / boolean、日期与布尔的 valueType）与代码渲染都是纯逻辑，可独立单测。
+- **新增 nexus-form-engine Schema 生成并改用弹窗专用模板**：同一弹窗按模板分页输出 Ant Design Columns、`NexusSchema` 纯 JSON 与带类型标注的 TS 常量；字段节点严格按 `NexusSchema` / `DataFieldSchema`（`type` / `widget` / `title` / `format` / `required` / `max` / `pattern`），控件只从引擎已注册的 `input` / `number` / `switch` / `dateString` / `timeString` / `textarea` 里选，card 布局的 key 不进数据路径。选项可切换 NOT NULL→required、每表 card 分组、字符串日期与校验约束；支持「复制当前」与「复制全部」。
+- **弹窗产物由 `resources/popup/` 下的模板定义**：与工程文件模板（`templates/<方案>/`）分离，`antd-columns.tpl`、`nexus-properties.tpl`、`nexus-schema.tpl`、`nexus-schema-ts.tpl` 决定复制出来的文本；新增产物只要加模板并登记到 `PopupTemplates.ALL`，弹窗自动多一个标签页。工作台里同 id 的用户模板可覆盖内置模板，与 JSON→Java 的覆盖方式一致。
+- **弹窗模板支持工程内定义**：`.batiskit/popup/`（兼容 `.batiskit/templates/popup/`）下的 .tpl 随工程进版本库，同 id 覆盖内置 / 用户模板、新 id 自动成为预览弹窗的新标签页，优先级「工程 > 用户 > 内置」；头部可用 `id` / `tab` / `name` / `hint` / `order` / `enabled`，无头部时 id 取文件名。扫描按文件名 + 大小 + mtime 缓存，坏模板在预览弹窗里给出定位提示，仍然只复制到剪贴板。
+- **入口改名为「模板代码预览」**：动作类与 id 从 `GenerateAntdColumnsAction` / `BatisKit.GenerateAntdColumns` 改为 `GeneratePopupPreviewAction` / `BatisKit.GeneratePopupPreview`，弹窗改为 `PopupPreviewDialog`；功能与所属 Database 可选依赖不变，名称不再局限于最初的 Ant Design 场景。
+
 ### 平台与构建
 
+- **支持 WebStorm / PyCharm 等 IntelliJ 系 IDE（依赖按需注册）**：主 `plugin.xml` 只留平台通用能力，Java / Database / Git4Idea 改为 optional depends + config-file，Database 配置嵌套在 Java 配置里（两者同时存在才加载）。控制台 FQN 导航与 MyBatis Log 的 XML 语句定位改为可选实现 / 平台实现，缺依赖时安静降级；Plugin Verifier 增加 WebStorm 与 PyCharm 目标，并启用 Missing Dependencies 门禁。
 - **按优先级补齐平台能力（三轮）**：Settings 搜索索引、动作图标与平台快捷键拆分、10 个模块开关、PSI 变化后自动重扫 Spring API、SVG / PNG / PlantUML / Mermaid 导出、意图预览、接口请求调试（可另存 `.http`）、SQL 语义别名解析与 Mapper Code Vision。
 - **两组设置真正落盘**：Git Toolbox 与 MyBatis Log 的设置类补上 `PersistentStateComponent`，重启 IDE 不再回到默认值，并保持 state 单例语义。
+- **设置页 Apply 状态统一修正**：Git Toolbox 改为按组件实时值判断脏状态；MyBatis Log 与 Rainbow Brackets 对越界数值钳制后同步输入框，Mapper 辅助按规范化结果比较前缀规则，消除「改了却不出现 Apply」和「一打开 / 应用后一直显示未保存」。
 - **Git 危险操作与误报**：强删分支 / 强推 tag 增加二次确认，失败命令不再弹「已成功」；刷新与预取的静默异常改为日志告警。
 - **其它修复**：Mapper XML 选区格式化不再静默失效、时序图选项重算搬回后台、通知里的表名 / 模板名做 HTML 转义、UI 细节（设置页滚动、校验范围、Grep 子 tab 快捷键等）修正。
 - **兼容下限降到 2024.1（build 241）**：编译平台、`sinceBuild` 与 JVM 字节码目标一起下调，两处高版本 API 换成低版本等价写法；`untilBuild` 仍不设上限，由 Plugin Verifier 对 2024.1 / 2025.3 / 2026.2 实际把关。测试任务用插件白名单绕开 2024.1 Ultimate 自带 Swagger 插件的测试期 ClassNotFoundException。

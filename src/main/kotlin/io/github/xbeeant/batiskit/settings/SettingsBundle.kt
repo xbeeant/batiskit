@@ -4,6 +4,8 @@ package io.github.xbeeant.batiskit.settings
 
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.util.xmlb.XmlSerializer
+import io.github.xbeeant.batiskit.aicommit.AiCommitSettings
+import io.github.xbeeant.batiskit.aicommit.AiCommitState
 import io.github.xbeeant.batiskit.config.GenerationConfig
 import io.github.xbeeant.batiskit.config.GeneratorState
 import io.github.xbeeant.batiskit.config.MapperAssistSettings
@@ -76,6 +78,7 @@ object SettingsBundle {
         SettingsSection("json", "JSON → Java 对象", JsonSettings::class.java, JsonState.getInstance()),
         SettingsSection("rainbow", "Rainbow Brackets", RainbowSettings.State::class.java, RainbowSettings.getInstance()),
         SettingsSection("git", "Git Toolbox", GitSettingsState::class.java, GitSettings.getInstance()),
+        SettingsSection("ai-commit", "AI Commit", AiCommitState::class.java, AiCommitSettings.getInstance()),
         SettingsSection("mybatis-log", "MyBatis Log", MyBatisLogSettingsState::class.java, MyBatisLogSettings.getInstance()),
         SettingsSection("grep-console", "Grep Console", GrepConsoleSettingsState::class.java, GrepConsoleSettings.getInstance()),
         SettingsSection(

@@ -1,0 +1,142 @@
+<!-- Git4Idea 可选依赖：没有 Git 插件的 IDE 不加载本文件。
+     Git4Idea 本身依赖 com.intellij.modules.vcs，提交校验等 VCS 能力一并放在这里。 -->
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- 设置 → Tools → Batis Kit → Git Toolbox（工程级） -->
+        <projectConfigurable parentId="io.github.xbeeant.batiskit"
+                             id="io.github.xbeeant.batiskit.git.settings"
+                             displayName="Git Toolbox"
+                             instance="io.github.xbeeant.batiskit.git.GitSettingsConfigurable"/>
+
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.intention.GitLinkGroupIntention</className>
+            <category>Batis Kit</category>
+        </intentionAction>
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.intention.GitToolboxGroupIntention</className>
+            <category>Batis Kit</category>
+        </intentionAction>
+
+        <!-- Git Toolbox：状态栏 widget / 启动初始化 -->
+        <statusBarWidgetFactory id="BatisKitGitStatusWidget"
+                                implementation="io.github.xbeeant.batiskit.git.widget.GitStatusWidgetFactory"/>
+        <backgroundPostStartupActivity implementation="io.github.xbeeant.batiskit.git.GitToolboxStartup"/>
+
+        <!-- Git Toolbox：Project View 里的分支 / ahead / behind / 未提交 / tags 显示 -->
+        <projectViewNodeDecorator
+                implementation="io.github.xbeeant.batiskit.git.widget.GitProjectViewDecorator"/>
+
+        <!-- Git Toolbox：提交信息校验（正则 / issue 引用） -->
+        <checkinHandlerFactory
+                implementation="io.github.xbeeant.batiskit.git.commit.CommitMessageCheckinHandlerFactory"/>
+    </extensions>
+
+    <!-- ProjectManagerListener 是 application 级 topic：注册在 projectListeners 下收不到 projectClosing -->
+    <applicationListeners>
+        <listener class="io.github.xbeeant.batiskit.git.PendingChangesChecker"
+                  topic="com.intellij.openapi.project.ProjectManagerListener"/>
+    </applicationListeners>
+
+    <actions>
+        <!-- AI Commit：放在提交工具栏里系统「显示提交消息历史」按钮的左侧，
+             不再占用 Before Commit 配置区。action 从提交工作流直接读取勾选的变更。 -->
+        <action id="BatisKit.AiCommit.Generate"
+                class="io.github.xbeeant.batiskit.aicommit.AiCommitAction"
+                text="AI 生成提交信息（Batis Kit）"
+                icon="AllIcons.Actions.Execute"
+                description="根据提交面板勾选的变更，用配置的 OpenAI 兼容模型生成 commit message">
+            <add-to-group group-id="Vcs.MessageActionGroup" anchor="first"/>
+        </action>
+
+        <group id="BatisKit.GitLinkGroup"
+               text="远程仓库链接（Batis Kit）" icon="AllIcons.General.Settings"
+               description="复制或在浏览器打开文件的远程仓库链接"
+               popup="true">
+            <action id="BatisKit.CopyRemoteLink"
+                    class="io.github.xbeeant.batiskit.git.link.CopyRemoteLinkAction"
+                    text="复制远程仓库链接" icon="AllIcons.Actions.Copy"
+                    description="复制当前文件（含行号）的远程仓库链接">
+                <keyboard-shortcut keymap="Mac OS X" first-keystroke="shift meta alt C"/>
+                <keyboard-shortcut keymap="$default" first-keystroke="shift control alt C"/>
+            </action>
+            <action id="BatisKit.OpenRemoteLink"
+                    class="io.github.xbeeant.batiskit.git.link.OpenRemoteLinkAction"
+                    text="在浏览器打开远程链接" icon="AllIcons.Actions.Execute"
+                    description="在浏览器中打开当前文件的远程仓库链接"/>
+            <action id="BatisKit.CopyRepoRootLink"
+                    class="io.github.xbeeant.batiskit.git.link.CopyRepoRootLinkAction"
+                    text="复制仓库根目录链接" icon="AllIcons.Actions.Copy"
+                    description="复制当前仓库首页地址"/>
+            <action id="BatisKit.OpenRepoRootLink"
+                    class="io.github.xbeeant.batiskit.git.link.OpenRepoRootLinkAction"
+                    text="打开仓库根目录" icon="AllIcons.Actions.Execute"
+                    description="在浏览器打开当前仓库首页"/>
+            <action id="BatisKit.CopyCommitLink"
+                    class="io.github.xbeeant.batiskit.git.link.CopyCommitLinkAction"
+                    text="复制当前行提交链接" icon="AllIcons.Actions.Copy"
+                    description="复制光标所在行最后一次提交的远程链接"/>
+            <action id="BatisKit.OpenCommitLink"
+                    class="io.github.xbeeant.batiskit.git.link.OpenCommitLinkAction"
+                    text="打开当前行提交" icon="AllIcons.Actions.Execute"
+                    description="在浏览器打开光标所在行最后一次提交"/>
+            <action id="BatisKit.OpenPullRequest"
+                    class="io.github.xbeeant.batiskit.git.link.OpenPullRequestAction"
+                    text="用当前分支创建 Pull Request" icon="AllIcons.Actions.Execute"
+                    description="在浏览器打开创建 PR / MR 页面"/>
+        </group>
+
+        <group id="BatisKit.GitFlowGroup"
+               text="Git Flow 风格工作流（Batis Kit）" icon="AllIcons.Vcs.Branch"
+               description="基于原生 git 命令的 feature / release / hotfix 工作流，不依赖 git-flow"
+               popup="true">
+            <!-- 不挂右键菜单：Git 主菜单 + 状态栏 Git Toolbox 快捷菜单是正式入口 -->
+            <add-to-group group-id="Git.MainMenu" anchor="last"/>
+            <action id="BatisKit.GitFlow.Init"
+                    class="io.github.xbeeant.batiskit.git.flow.GitFlowInitAction"
+                    text="初始化工作流" icon="AllIcons.Actions.Execute"
+                    description="从生产分支创建 develop 集成分支，可选推送并设置上游"/>
+            <action id="BatisKit.GitFlow.StartFeature"
+                    class="io.github.xbeeant.batiskit.git.flow.GitFlowStartFeatureAction"
+                    text="开始功能分支（feature）" icon="AllIcons.General.Add"
+                    description="从集成分支直接创建 feature 分支，无需二次选择类型"/>
+            <action id="BatisKit.GitFlow.StartRelease"
+                    class="io.github.xbeeant.batiskit.git.flow.GitFlowStartReleaseAction"
+                    text="开始发布分支（release）" icon="AllIcons.General.Add"
+                    description="从集成分支直接创建 release 分支，无需二次选择类型"/>
+            <action id="BatisKit.GitFlow.StartHotfix"
+                    class="io.github.xbeeant.batiskit.git.flow.GitFlowStartHotfixAction"
+                    text="开始热修复分支（hotfix）" icon="AllIcons.General.Add"
+                    description="从生产分支直接创建 hotfix 分支，无需二次选择类型"/>
+            <action id="BatisKit.GitFlow.Finish"
+                    class="io.github.xbeeant.batiskit.git.flow.GitFlowFinishAction"
+                    text="完成当前分支" icon="AllIcons.Actions.Checked"
+                    description="合并回主干、打标签、推送并删除工作分支（全部为原生 git 命令）"/>
+            <action id="BatisKit.GitFlow.Abort"
+                    class="io.github.xbeeant.batiskit.git.flow.GitFlowAbortAction"
+                    text="中止合并" icon="AllIcons.Actions.Cancel"
+                    description="合并冲突时执行 git merge --abort 恢复原状态"/>
+        </group>
+
+        <group id="BatisKit.GitToolboxGroup"
+               text="Git Toolbox（Batis Kit）" icon="AllIcons.General.Settings"
+               description="最近分支切换 / 推送 tag / 分支清理 / issue 链接"
+               popup="true">
+            <action id="BatisKit.SwitchRecentBranches"
+                    class="io.github.xbeeant.batiskit.git.actions.SwitchRecentBranchesAction"
+                    text="切换最近使用的分支" icon="AllIcons.Actions.Refresh"
+                    description="弹窗列出最近使用的本地分支并切换"/>
+            <action id="BatisKit.PushTags"
+                    class="io.github.xbeeant.batiskit.git.actions.PushTagsAction"
+                    text="推送选定 tag" icon="AllIcons.Actions.Execute"
+                    description="选择当前分支上的 tag 推送到远端（支持 --force）"/>
+            <action id="BatisKit.CleanupBranches"
+                    class="io.github.xbeeant.batiskit.git.actions.CleanupBranchesAction"
+                    text="清理分支" icon="AllIcons.Actions.Edit"
+                    description="列出已合并 / 陈旧的本地分支并删除"/>
+            <action id="BatisKit.OpenIssueLink"
+                    class="io.github.xbeeant.batiskit.git.actions.OpenIssueLinkAction"
+                    text="打开 Issue 链接" icon="AllIcons.Actions.Execute"
+                    description="按 Issue Navigation 配置打开当前行 / 当前分支引用的 issue"/>
+        </group>
+    </actions>
+</idea-plugin>

@@ -139,9 +139,11 @@ class RainbowSettingsConfigurable : SearchableConfigurable {
 
     override fun apply() {
         panel?.apply()
+        // 与 applyPalette() 一样：钳制 / 同步 state 后必须回灌面板，否则越界输入会让 Apply 一直显示
         state.colorCount = state.colorCount.coerceIn(1, RainbowColors.COUNT)
         state.maxFileSizeKb = state.maxFileSizeKb.coerceIn(1, 100_000)
         syncPalettePrefs()
+        panel?.reset()
         RainbowSettings.restartHighlighting()
     }
 

@@ -1,0 +1,158 @@
+<!-- Java 模块可选依赖：WebStorm / PyCharm 等没有 Java PSI 的 IDE 不会加载本文件。
+     Database 功能同时需要 Java，因此再挂一层 optional config-file。 -->
+<idea-plugin>
+    <depends optional="true" config-file="plugin-database.xml">com.intellij.database</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- 控制台里的 FQN / 方法链接：实现只在 Java 模块存在时注册，纯平台 IDE 中导航安静跳过 -->
+        <applicationService serviceInterface="io.github.xbeeant.batiskit.console.JavaPsiNavigation"
+                            serviceImplementation="io.github.xbeeant.batiskit.console.JavaPsiNavigationImpl"/>
+
+        <!-- Settings → Tools → Batis Kit → 时序图：基础类 / 工具类名单（状态服务在主配置里） -->
+        <applicationConfigurable parentId="io.github.xbeeant.batiskit"
+                                 id="io.github.xbeeant.batiskit.sequence.settings"
+                                 displayName="时序图"
+                                 instance="io.github.xbeeant.batiskit.settings.SequenceDiagramSettingsConfigurable"/>
+
+        <!-- 右侧工具窗口：查看 & 搜索 Spring 接口（含 @Scheduled 方法） -->
+        <toolWindow id="Spring API"
+                    anchor="right"
+                    secondary="true"
+                    factoryClass="io.github.xbeeant.batiskit.api.ui.ApiToolWindowFactory"/>
+
+        <!-- Mapper 接口 / 方法 ↔ XML 语句片段双向导航（参考 MybatisX） -->
+        <codeInsight.lineMarkerProvider language="JAVA"
+                                        implementationClass="io.github.xbeeant.batiskit.navigation.MapperLineMarkerProvider"/>
+        <codeInsight.lineMarkerProvider language="XML"
+                                        implementationClass="io.github.xbeeant.batiskit.navigation.MapperLineMarkerProvider"/>
+        <gotoDeclarationHandler implementation="io.github.xbeeant.batiskit.navigation.MapperGotoDeclarationHandler"/>
+        <!-- 方法上方 Code Vision：显示对应 XML 语句行数，点击跳转 -->
+        <codeInsight.codeVisionProvider
+                implementation="io.github.xbeeant.batiskit.navigation.MapperCodeVisionProvider"/>
+
+        <!-- Mapper XML 参数绑定检查：#{...} / ${...} 在接口方法上绑定不上时提前报错 -->
+        <localInspection language="XML"
+                         shortName="MyBatisMapperParameter"
+                         displayName="Mapper 参数绑定"
+                         groupName="MyBatis"
+                         enabledByDefault="true"
+                         level="ERROR"
+                         implementationClass="io.github.xbeeant.batiskit.inspect.MapperParameterInspection"/>
+        <localInspection language="XML"
+                         shortName="MyBatisMapperStatement"
+                         displayName="Mapper 语句与接口对应"
+                         groupName="MyBatis"
+                         enabledByDefault="true"
+                         level="WARNING"
+                         implementationClass="io.github.xbeeant.batiskit.inspect.MapperStatementInspection"/>
+        <localInspection language="JAVA"
+                         shortName="MyBatisMapperMethod"
+                         displayName="Mapper 方法缺少 XML 语句"
+                         groupName="MyBatis"
+                         enabledByDefault="true"
+                         level="WARNING"
+                         implementationClass="io.github.xbeeant.batiskit.inspect.MapperMethodInspection"/>
+        <localInspection language="XML"
+                         shortName="MyBatisMapperDollar"
+                         displayName="Mapper ${} SQL 注入风险"
+                         groupName="MyBatis"
+                         enabledByDefault="true"
+                         level="WARNING"
+                         implementationClass="io.github.xbeeant.batiskit.inspect.MapperDollarInspection"/>
+        <localInspection language="XML"
+                         shortName="MyBatisMapperReturnType"
+                         displayName="Mapper 返回类型与 resultType 匹配"
+                         groupName="MyBatis"
+                         enabledByDefault="true"
+                         level="ERROR"
+                         implementationClass="io.github.xbeeant.batiskit.inspect.MapperReturnTypeInspection"/>
+
+        <!-- Mapper 方法上的 Alt+Enter 快速修复 -->
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.navigation.AddParamAnnotationIntention</className>
+            <category>MyBatis</category>
+        </intentionAction>
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.navigation.GenerateXmlStatementIntention</className>
+            <category>MyBatis</category>
+        </intentionAction>
+        <!-- 绑定了 XML 但没写 @Mapper 的接口：Alt+Enter 补注解 -->
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.refactor.AddMapperAnnotationIntention</className>
+            <category>MyBatis</category>
+        </intentionAction>
+        <!-- 一键转成 Lombok：类级 @Getter / @Setter，删手写访问器与 serialVersionUID -->
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.lombok.ConvertToLombokIntention</className>
+            <category>Lombok</category>
+        </intentionAction>
+        <!-- 对象赋值神器：光标 / 选区在对象上，Alt+Enter 生成全部 setter 调用（默认值） -->
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.setter.GenerateAllSetterIntention</className>
+            <category>Java</category>
+        </intentionAction>
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.intention.JsonToPojoIntention</className>
+            <category>Batis Kit</category>
+        </intentionAction>
+        <intentionAction>
+            <className>io.github.xbeeant.batiskit.intention.SequenceDiagramIntention</className>
+            <category>Batis Kit</category>
+        </intentionAction>
+
+        <!-- MyBatis 语法补全：#{prop,jdbcType=...} 的选项名 / JdbcType、mode 枚举值，
+             以及 statementType / resultSetType / selectKey order 等属性枚举值 -->
+        <completion.contributor language="XML"
+                                implementationClass="io.github.xbeeant.batiskit.completion.MapperSyntaxCompletionContributor"/>
+        <completion.contributor language="SQL" order="first"
+                                implementationClass="io.github.xbeeant.batiskit.completion.MapperSyntaxCompletionContributor"/>
+
+        <!-- Mapper XML 类型属性（resultType 等）的类名补全（rockjava 的「select 的 resultType 校正」）。
+             order="first"：平台的 JavaClassReferenceCompletionContributor 会在结尾无条件 stopHere()
+             并在输入边界处取不到引用，必须让它先跑、先把变体加进结果 -->
+        <completion.contributor language="XML" order="first"
+                                implementationClass="io.github.xbeeant.batiskit.refactor.MapperClassAttrCompletionContributor"/>
+        <!-- <include refid> 的 <sql id> 片段补全：同文件短名 + 其它 namespace 的全限定名 -->
+        <completion.contributor language="XML" order="first"
+                                implementationClass="io.github.xbeeant.batiskit.refactor.MapperSqlRefidCompletionContributor"/>
+        <!-- resultMap / extends / 语句 id / namespace 的补全变体（输入边界处平台取不到引用，需显式列一份） -->
+        <completion.contributor language="XML"
+                                implementationClass="io.github.xbeeant.batiskit.refactor.MapperRefVariantsCompletionContributor"/>
+
+        <!-- Mapper XML 引用体系：语句 id / namespace / resultMap 引用 / <include refid> / Java 类型属性，
+             支撑 Find Usages、Ctrl+B 与重命名跟随（重命名由 renameHandler / elementListenerProvider 承担） -->
+        <psi.referenceContributor language="XML"
+                                  implementation="io.github.xbeeant.batiskit.refactor.MapperReferenceContributor"/>
+        <!-- Mapper XML 内的重命名入口：语句 id → 重命名接口方法；resultMap / sql 定义与引用 → 同步改写定义与引用处 -->
+        <renameHandler implementation="io.github.xbeeant.batiskit.refactor.MapperRenameHandler"/>
+        <!-- Mapper 接口重命名 → 绑定的 XML 文件（<旧类名>.xml）跟着重命名 -->
+        <refactoring.elementListenerProvider
+                implementation="io.github.xbeeant.batiskit.refactor.MapperFileRenameListenerProvider"/>
+    </extensions>
+
+    <actions>
+        <!-- JSON → Java 对象：编辑器 / 项目视图右键，JSON 来自选区、当前 .json 文件或剪贴板 -->
+        <action id="BatisKit.JsonToPojo"
+                class="io.github.xbeeant.batiskit.json.JsonToPojoAction"
+                text="JSON → Java 对象（Batis Kit）" icon="AllIcons.Nodes.Class"
+                description="把一份或多份 JSON 样本生成 Java 类，支持 fastjson / fastjson2 / gson / jackson 注解、lombok 与 record">
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="shift meta J"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="shift control J"/>
+        </action>
+
+        <action id="BatisKit.GenerateAllSetter"
+                class="io.github.xbeeant.batiskit.setter.GenerateAllSetterAction"
+                text="生成所有 Setter（默认值）" icon="AllIcons.Nodes.Method"
+                description="为光标处 / 选中的对象生成全部 setter 调用，并填入按类型推导的默认值">
+        </action>
+
+        <!-- 时序图：光标放在 Java / Kotlin 方法内，从该方法生成调用链时序图（对标 SequencePlugin） -->
+        <action id="BatisKit.SequenceDiagram"
+                class="io.github.xbeeant.batiskit.sequence.SequenceDiagramAction"
+                text="生成时序图（Sequence Diagram）" icon="AllIcons.Nodes.Method"
+                description="从光标所在的 Java / Kotlin 方法生成调用链时序图（Java 走 PSI、Kotlin 走 UAST），可导出 SVG / PlantUML / Mermaid">
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="alt S"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="alt S"/>
+        </action>
+    </actions>
+</idea-plugin>

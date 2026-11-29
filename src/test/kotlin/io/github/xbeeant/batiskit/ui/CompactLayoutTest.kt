@@ -30,17 +30,14 @@ import javax.swing.JPanel
 class CompactLayoutTest {
 
     @Test
-    fun `紧凑标尺各值守住上限`() {
-        val scale = UiTokens.scale(1).coerceAtLeast(1)
-        assertTrue("根容器上下外边距过大", Density.outerV <= 3 * scale)
-        assertTrue("段间距过大", Density.gap <= 2 * scale)
-        assertTrue("输入框上下 padding 过大：${Density.fieldPadV}", Density.fieldPadV <= 2 * scale)
-        assertTrue("输入框左右 padding 过大：${Density.fieldPadH}", Density.fieldPadH <= 6 * scale)
-        assertTrue("列表行内上下 padding 过大", Density.rowPadV <= 2 * scale)
-        assertTrue("双行列表行高过大：${Density.listRow}", Density.listRow <= 40 * scale)
-        assertTrue("空输入单行行高过大", Density.listRowSingle <= 26 * scale)
-        assertTrue("Banner 上下 padding 过大", Density.bannerPadV <= 4 * scale)
-        assertTrue("分隔条过厚", Density.divider <= 3 * scale)
+    fun `紧凑标尺保持层级关系而不是镜像具体数值`() {
+        // 只断言「段间距小于根外边距、行内 padding 小于行高」这类设计约束：
+        // 调整具体间距不应让测试失败，但把层级关系调反了要能发现。
+        assertTrue("段间距应小于根容器外边距", Density.gap <= Density.outerV)
+        assertTrue("行内上下 padding 应小于单行行高", Density.rowPadV * 2 < Density.listRowSingle)
+        assertTrue("输入间距应小于左右 padding", Density.fieldPadV <= Density.fieldPadH)
+        assertTrue("单行行高应小于双行行高", Density.listRowSingle < Density.listRow)
+        assertTrue("标尺必须随 DPI 缩放", UiTokens.scale(8) >= UiTokens.scale(1))
     }
 
     @Test

@@ -1,0 +1,111 @@
+package io.github.xbeeant.batiskit.aicommit
+
+/**
+ * AI 提交信息生成的**纯数据模型**：不含 IDE / 网络依赖，可直接单测。
+ *
+ * 上下文机制的核心是把「N 个文件的 diff」变成一棵 Map-Reduce 树：
+ *  - Map：每批文件各自生成一份变更摘要（短文本）；
+ *  - Reduce：摘要仍超预算时继续两两归并，直到能塞进一次请求；
+ *  - Final：最终摘要 + 用户 prompt 生成 commit message。
+ *
+ * 这样无论提交多少文件，单次请求永远受 [AiCommitBudget] 控制，不会撞模型上下文上限。
+ */
+
+/** 一个 OpenAI 兼容 provider 的可持久化配置（**不含 apiKey**，密钥走 PasswordSafe） */
+data class AiProvider(
+    val id: String = "default",
+    val name: String = "Default",
+    /** OpenAI 兼容根地址，如 `https://api.openai.com/v1`，结尾斜杠无所谓 */
+    val baseUrl: String = "https://api.openai.com/v1",
+    val model: String = "gpt-4o-mini",
+    val temperature: Double = 0.2,
+    /** 单次响应最大 token；0 表示让服务端决定 */
+    val maxOutputTokens: Int = 500,
+    /** 单请求超时（秒） */
+    val timeoutSeconds: Int = 60,
+    val enabled: Boolean = true,
+) {
+    /** `https://api.openai.com/v1` + `chat/completions` → 完整端点 */
+    fun endpoint(): String = baseUrl.trim().trimEnd('/') + "/chat/completions"
+}
+
+/**
+ * Prompt 选择模式。PRESET 表示四段完全使用内置模板；CUSTOM 表示以 [AiCommitState.promptPresetId]
+ * 为基础，仅覆盖非空段。模式是显式类型，不再用 UI 的 `__custom__` 哨兵或文本相等反推。
+ */
+enum class AiCommitPromptMode { PRESET, CUSTOM }
+
+/** 可持久化的全局状态 */
+data class AiCommitState(
+    val providers: List<AiProvider> = listOf(AiProvider()),
+    val activeProviderId: String = "default",
+    /** Prompt 选择模式；PRESET 只存基础预设 id，CUSTOM 才使用下面的 override */
+    val promptMode: AiCommitPromptMode = AiCommitPromptMode.PRESET,
+    /** 内置提示词预设 id；CUSTOM 模式下空白段按它回退 */
+    val promptPresetId: String = AiCommitPrompts.DEFAULT_PRESET_ID,
+    /** CUSTOM 模式下的段落 override；PRESET 模式下应全为空 */
+    val mapPrompt: String = "",
+    val reducePrompt: String = "",
+    val finalPrompt: String = "",
+    val systemPrompt: String = "",
+    /** 单次请求输入预算（字符数，非 token；按 4 字符≈1 token 保守换算） */
+    val inputBudgetChars: Int = DEFAULT_INPUT_BUDGET,
+    /** 单个文件 diff 超过该字符数就截断（保留头尾） */
+    val maxFileDiffChars: Int = DEFAULT_FILE_DIFF_CHARS,
+    /** 每批最多文件数，防止小文件过多时批次过大 */
+    val maxFilesPerBatch: Int = DEFAULT_FILES_PER_BATCH,
+    /** 允许用户在生成前补充的额外要求，拼进 final prompt */
+    val extraInstruction: String = "",
+    val enabled: Boolean = true,
+) {
+    fun copyOf(): AiCommitState = copy(providers = providers.toList())
+
+    fun activeProvider(): AiProvider? = providers.firstOrNull { it.id == activeProviderId && it.enabled }
+
+    companion object {
+        const val DEFAULT_INPUT_BUDGET = 12000
+        const val DEFAULT_FILE_DIFF_CHARS = 8000
+        const val DEFAULT_FILES_PER_BATCH = 20
+    }
+}
+
+/** 一个待送入模型的文件变更 */
+data class AiFileDiff(
+    val path: String,
+    /** A / M / D / R，来自 git status 首列 */
+    val status: String,
+    val diff: String,
+    /** diff 被截断时记录原始行数，供 prompt 里提示模型「中间省略」 */
+    val truncatedLines: Int = 0,
+) {
+    val isTruncated: Boolean get() = truncatedLines > 0
+
+    /** 送进 prompt 的紧凑表示 */
+    fun formatted(): String = buildString {
+        append("### ").append(path).append(" [").append(status).append("]\n")
+        if (isTruncated) append("(diff 中间省略 ").append(truncatedLines).append(" 行)\n")
+        append(diff)
+    }
+}
+
+/** Map 或 Reduce 阶段的一个批次 */
+data class AiBatch(
+    val id: String,
+    val items: List<AiFileDiff>,
+    /** Reduce 阶段的输入是上一轮摘要文本，不是文件 diff */
+    val summaries: List<String> = emptyList(),
+) {
+    val isReduce: Boolean get() = summaries.isNotEmpty()
+}
+
+/** 最终的 commit message 结果 */
+data class AiCommitResult(
+    val message: String,
+    /** 实际调用模型的次数（Map + Reduce + Final） */
+    val calls: Int,
+    val files: Int,
+    val rounds: Int,
+) {
+    /** 去掉模型可能包裹的 markdown 代码围栏 */
+    val cleanMessage: String get() = AiCommitPrompts.stripFence(message)
+}

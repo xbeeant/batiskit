@@ -59,6 +59,14 @@ object MapperSqlRules {
     )
     private val IDENT = Regex("""[A-Za-z_][A-Za-z0-9_$]*""")
 
+    /** XML 标签：引号内的 `>` 是属性值的一部分，不能当标签结束（与 SqlSemantics 同口径） */
+    private val XML_TAG = Regex("""</?[A-Za-z_](?:[^>"']|"[^"]*"|'[^']*')*>""")
+    private val XML_COMMENT = Regex("""<!--[\s\S]*?-->""")
+    private val PLACEHOLDER = Regex("""(?:#|\$)\{[^}]*}""")
+    private val LINE_COMMENT = Regex("""--[^\n]*""")
+    private val BLOCK_COMMENT = Regex("""/\*[\s\S]*?\*/""")
+    private val LEADING_VERB = Regex("""^\s*([A-Za-z]+)""")
+
     private val SQL_KEYWORDS = setOf(
         "select", "from", "where", "and", "or", "not", "null", "is", "in", "like", "between",
         "insert", "into", "values", "update", "set", "delete", "join", "left", "right", "inner",
@@ -348,11 +356,12 @@ object MapperSqlRules {
 
     /** 清掉 XML 标签、注释、占位符，只留 SQL 骨架 */
     fun stripMarkup(text: String): String = text
-        .replace(Regex("""<!--[\s\S]*?-->"""), " ")
-        .replace(Regex("""<[^>]*>"""), " ")
-        .replace(Regex("""(?:#|\$)\{[^}]*}"""), " ? ")
-        .replace(Regex("""--[^\n]*"""), " ")
-        .replace(Regex("""/\*[\s\S]*?\*/"""), " ")
+        .replace(XML_COMMENT, " ")
+        // 先替换占位符：`<if test="a > #{b}">` 里的 `>` 会随占位符一起消失，标签才不会被截断
+        .replace(PLACEHOLDER, " ? ")
+        .replace(XML_TAG, " ")
+        .replace(LINE_COMMENT, " ")
+        .replace(BLOCK_COMMENT, " ")
 
     /**
      * 从 SQL 文本里解析动词、表名、已出现的列。
@@ -360,7 +369,7 @@ object MapperSqlRules {
      */
     fun parseSql(text: String): SqlContext {
         val clean = stripMarkup(text)
-        val verb = Regex("""^\s*([A-Za-z]+)""").find(clean)
+        val verb = LEADING_VERB.find(clean)
             ?.groupValues?.get(1)?.lowercase().orEmpty()
         val tables = TABLE.findAll(clean)
             .map { sanitizeIdentifier(it.groupValues[1]) }

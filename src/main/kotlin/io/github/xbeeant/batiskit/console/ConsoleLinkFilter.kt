@@ -9,10 +9,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import io.github.xbeeant.batiskit.settings.ModuleToggles
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.psi.JavaPsiFacade
-import com.intellij.psi.PsiClass
 import com.intellij.psi.PsiElement
-import com.intellij.psi.search.GlobalSearchScope
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -47,8 +44,9 @@ class ConsoleLinkFilter : Filter {
     }
 
     private fun navigateToClass(fqn: String): HyperlinkInfo = HyperlinkInfo { project ->
-        val target = ReadAction.compute<PsiClass?, RuntimeException> {
-            JavaPsiFacade.getInstance(project).findClass(fqn.trimEnd('.'), GlobalSearchScope.allScope(project))
+        val navigation = JavaPsiNavigation.getInstance() ?: return@HyperlinkInfo
+        val target = ReadAction.compute<PsiElement?, RuntimeException> {
+            navigation.findClass(project, fqn)
         }
         if (target != null) {
             navigateToElement(project, target)
@@ -57,6 +55,7 @@ class ConsoleLinkFilter : Filter {
 
     /** `com.e.Demo.run`：先找类，再在类里按名字找方法 / 字段；找不到成员就落到类上 */
     private fun navigateToMember(reference: String): HyperlinkInfo = HyperlinkInfo { project ->
+        val navigation = JavaPsiNavigation.getInstance() ?: return@HyperlinkInfo
         val dot = reference.lastIndexOf('.')
         if (dot <= 0) {
             return@HyperlinkInfo
@@ -64,15 +63,7 @@ class ConsoleLinkFilter : Filter {
         val fqn = reference.substring(0, dot)
         val memberName = reference.substring(dot + 1)
         val target = ReadAction.compute<PsiElement?, RuntimeException> {
-            val psiClass = JavaPsiFacade.getInstance(project).findClass(fqn, GlobalSearchScope.allScope(project))
-            if (psiClass == null) {
-                null
-            } else {
-                psiClass.findMethodsByName(memberName, true).firstOrNull()
-                    ?: psiClass.findFieldByName(memberName, true)
-                    ?: psiClass.findInnerClassByName(memberName, false)
-                    ?: psiClass
-            }
+            navigation.findMember(project, fqn, memberName)
         }
         if (target != null) {
             navigateToElement(project, target)
