@@ -14,6 +14,9 @@ Marketplace 的 change-notes 由 `build.gradle.kts` 从 `[Unreleased]` 的条目
 - **大量文件按 Map-Reduce 分层摘要**：文件先按预算分批各自生成摘要，摘要仍超预算时继续归并，收敛到一份后再生成最终 message；单文件超长 diff 保留头尾并标记省略，LCS 精简为变更行 + 上下文，超大输入降级为全删全增避免 O(n²)。生成全程可取消，失败只提示、不阻断提交。
 - **内置模板状态改为显式模式**：`AiCommitPromptMode` 明确区分 Preset / Custom，state 只存基础预设 id 与真正改过的段落 override；旧版本物化整段模板的配置在加载时一次性迁移，设置页不再靠文本相等反推是否自定义。未跟踪文件按字符上限读取，超过 40 行或读取上限时明确标记省略。
 - **生成链路边界收紧**：provider 的超时配置真正传到传输层；占位符改为单遍替换，diff 里出现 `{summaries}` 等 token 不会再被二次改写；Reduce 的兜底合并与 Final 阶段同样受上下文预算约束；切换 / 删除 provider 后点 OK 不再被静默丢弃。
+- **兼容思考模型的流式响应**：请求显式声明 `stream` 开关（设置页可勾选 SSE），响应层同时解析普通 JSON 与 `data:` 事件；`reasoning_content` / `reasoning` / `thinking` 增量不再混入提交信息，只取最终正文，只有思考没有正文或流中途报错时给出明确提示。
+- **AI Commit 提供关闭思考的设置入口**：provider 设置新增「思考模式」（默认 / `enable_thinking=false` / `thinking.type=disabled` / `reasoning.effort=low`）与「额外请求参数」JSON 字段，按网关写法关闭或降低推理；错误文案直接指向这两处设置与最大输出 token。
+- **AI Commit 通知不再显示为 Git Toolbox**：注册独立 notificationGroup，生成失败、配置缺失等提示统一以「AI Commit」标题弹出。
 
 ### 代码生成与模板
 

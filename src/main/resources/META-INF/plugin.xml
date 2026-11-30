@@ -114,6 +114,7 @@
                                  instance="io.github.xbeeant.batiskit.settings.GeneratorSettingsConfigurable"/>
 
         <notificationGroup id="Batis Kit Generator" displayType="BALLOON"/>
+        <notificationGroup id="AI Commit" displayType="BALLOON"/>
         <notificationGroup id="Git Toolbox" displayType="BALLOON"/>
         <notificationGroup id="Batis Kit API" displayType="BALLOON"/>
         <notificationGroup id="MyBatis Log" displayType="BALLOON"/>

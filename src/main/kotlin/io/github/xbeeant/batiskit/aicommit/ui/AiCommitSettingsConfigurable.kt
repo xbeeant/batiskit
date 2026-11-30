@@ -1,6 +1,7 @@
 package io.github.xbeeant.batiskit.aicommit.ui
 
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
@@ -14,6 +15,9 @@ import io.github.xbeeant.batiskit.aicommit.AiCommitPromptMode
 import io.github.xbeeant.batiskit.aicommit.AiCommitSettings
 import io.github.xbeeant.batiskit.aicommit.AiCommitState
 import io.github.xbeeant.batiskit.aicommit.AiProvider
+import io.github.xbeeant.batiskit.aicommit.AiThinkingMode
+import io.github.xbeeant.batiskit.json.JsonParser
+import io.github.xbeeant.batiskit.json.JsonValue
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.event.ItemEvent
@@ -58,6 +62,8 @@ class AiCommitSettingsConfigurable : Configurable {
     private val temperatureField = JBTextField()
     private val maxOutputField = JBTextField()
     private val timeoutField = JBTextField()
+    private val thinkingCombo = JComboBox<String>()
+    private val extraParamsField = JBTextField()
     private val keyField = JBPasswordField()
     private val budgetField = JBTextField()
     private val fileDiffField = JBTextField()
@@ -67,6 +73,7 @@ class AiCommitSettingsConfigurable : Configurable {
     private val reduceArea = textArea(4)
     private val finalArea = textArea(6)
     private val extraArea = textArea(2)
+    private val streamBox = JCheckBox("使用流式响应（SSE）")
     private val enabledBox = JCheckBox("启用 AI 提交信息生成")
 
     override fun getDisplayName(): String = "AI Commit"
@@ -77,6 +84,7 @@ class AiCommitSettingsConfigurable : Configurable {
     }
 
     override fun createComponent(): JComponent {
+        fillThinkingCombo()
         reset()
         watchPrompts(systemArea, mapArea, reduceArea, finalArea)
         presetCombo.addItemListener { e ->
@@ -131,6 +139,14 @@ class AiCommitSettingsConfigurable : Configurable {
                 row("Temperature") { cell(temperatureField).comment("0 ~ 2") }
                 row("最大输出 token") { cell(maxOutputField).comment("0 = 服务端默认") }
                 row("超时（秒）") { cell(timeoutField) }
+                row { cell(streamBox).comment("兼容只支持 stream 的网关；思考内容自动忽略，只取最终文本") }
+                row("思考模式") {
+                    cell(thinkingCombo).comment("模型只返回思考内容时，在这里选一个关闭写法")
+                }
+                row("额外请求参数") {
+                    cell(extraParamsField).columns(COLUMNS_LARGE)
+                        .comment("JSON 对象，原样合并到请求体；如 {\"chat_template_kwargs\":{\"enable_thinking\":false}}")
+                }
             }
             group("上下文与批处理") {
                 row("单次输入预算（字符）") {
@@ -210,6 +226,11 @@ class AiCommitSettingsConfigurable : Configurable {
         providerCombo.selectedItem = currentId
     }
 
+    private fun fillThinkingCombo() {
+        thinkingCombo.removeAllItems()
+        AiThinkingMode.values().forEach { thinkingCombo.addItem(it.label) }
+    }
+
     private fun loadProvider() {
         val p = active()
         nameField.text = p.name
@@ -218,6 +239,9 @@ class AiCommitSettingsConfigurable : Configurable {
         temperatureField.text = p.temperature.toString()
         maxOutputField.text = p.maxOutputTokens.toString()
         timeoutField.text = p.timeoutSeconds.toString()
+        streamBox.isSelected = p.stream
+        thinkingCombo.selectedItem = p.thinkingMode.label
+        extraParamsField.text = p.extraParams
         keyField.text = settings.apiKeyOf(currentId)
     }
 
@@ -231,6 +255,9 @@ class AiCommitSettingsConfigurable : Configurable {
         temperature = temperatureField.text.toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: 0.2,
         maxOutputTokens = maxOutputField.text.toIntOrNull()?.coerceIn(0, 32_000) ?: 0,
         timeoutSeconds = timeoutField.text.toIntOrNull()?.coerceIn(5, 300) ?: 60,
+        stream = streamBox.isSelected,
+        thinkingMode = AiThinkingMode.fromLabel(thinkingCombo.selectedItem as? String),
+        extraParams = extraParamsField.text.trim(),
     )
 
     private fun promptTexts(): List<String> =
@@ -245,7 +272,9 @@ class AiCommitSettingsConfigurable : Configurable {
             promptTexts() != initialPromptTexts ||
             nameField.text != p.name || baseUrlField.text != p.baseUrl || modelField.text != p.model ||
             temperatureField.text != p.temperature.toString() || maxOutputField.text != p.maxOutputTokens.toString() ||
-            timeoutField.text != p.timeoutSeconds.toString() || keyField.text != settings.apiKeyOf(currentId) ||
+            timeoutField.text != p.timeoutSeconds.toString() || streamBox.isSelected != p.stream ||
+            thinkingCombo.selectedItem != p.thinkingMode.label || extraParamsField.text.trim() != p.extraParams ||
+            keyField.text != settings.apiKeyOf(currentId) ||
             budgetField.text != editing.inputBudgetChars.toString() ||
             fileDiffField.text != editing.maxFileDiffChars.toString() ||
             filesPerBatchField.text != editing.maxFilesPerBatch.toString() ||
@@ -253,6 +282,10 @@ class AiCommitSettingsConfigurable : Configurable {
     }
 
     override fun apply() {
+        val extra = extraParamsField.text.trim()
+        if (extra.isNotBlank() && runCatching { JsonParser.parse(extra) }.getOrNull() !is JsonValue.Obj) {
+            throw ConfigurationException("额外请求参数必须是合法的 JSON 对象")
+        }
         val updated = writeProvider()
         val custom = customSelected
         editing = editing.copy(

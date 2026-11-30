@@ -13,7 +13,6 @@ import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.openapi.vcs.changes.Change
 import io.github.xbeeant.batiskit.aicommit.ui.AiCommitPreviewDialog
-import io.github.xbeeant.batiskit.git.ui.GitNotifications
 
 /**
  * 提交工具栏里的「AI 生成提交信息」按钮。
@@ -59,21 +58,21 @@ internal object AiCommitRunner {
     ) {
         val settings = AiCommitSettings.getInstance()
         if (!settings.state.enabled) {
-            GitNotifications.warn(project, "AI 提交信息生成已在设置里关闭")
+            AiCommitNotifications.warn(project, "AI 提交信息生成已在设置里关闭")
             return
         }
         val pairs = settings.providerWithKey(settings.state.activeProviderId)
         if (pairs == null) {
-            GitNotifications.warn(project, "没有启用中的 AI provider，请到 Settings → Batis Kit → AI Commit 配置")
+            AiCommitNotifications.warn(project, "没有启用中的 AI provider，请到 Settings → Batis Kit → AI Commit 配置")
             return
         }
         val (provider, apiKey) = pairs
         if (apiKey.isBlank()) {
-            GitNotifications.warn(project, "provider ${provider.name} 还没有配置 API Key")
+            AiCommitNotifications.warn(project, "provider ${provider.name} 还没有配置 API Key")
             return
         }
         if (changes.isEmpty() && unversionedFiles.isEmpty()) {
-            GitNotifications.warn(project, "没有选中任何变更")
+            AiCommitNotifications.warn(project, "没有选中任何变更")
             return
         }
 
@@ -112,7 +111,7 @@ internal object AiCommitRunner {
                 if (error is AiCommitGenerator.Cancelled) return
                 val message = error.message ?: error.javaClass.simpleName
                 ApplicationManager.getApplication().invokeLater {
-                    GitNotifications.error(project, "AI 生成提交信息失败：$message")
+                    AiCommitNotifications.error(project, "AI 生成提交信息失败：$message")
                 }
             }
         })

@@ -126,6 +126,60 @@ class AiCommitGeneratorTest {
     }
 
     @Test
+    fun `流式 provider 忽略思考增量并把正文回填`() {
+        val bodies = mutableListOf<String>()
+        val headersSeen = mutableListOf<Map<String, String>>()
+        val generator = AiCommitGenerator(
+            state,
+            provider.copy(stream = true),
+            "key",
+            object : OpenAiProtocol.Transport {
+                override fun send(
+                    endpoint: String,
+                    headers: Map<String, String>,
+                    body: String,
+                    timeoutSeconds: Int,
+                ): String {
+                    bodies += body
+                    headersSeen += headers
+                    return listOf(
+                        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"先想\"}}]}",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"fix: \"}}]}",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"流式提交信息\"}}]}",
+                        "data: [DONE]",
+                    ).joinToString("\n\n")
+                }
+            },
+        )
+
+        val result = generator.generate(listOf(AiFileDiff("A.kt", "M", "a")))
+
+        assertEquals("fix: 流式提交信息", result.message)
+        assertTrue(bodies.all { it.contains("\"stream\":true") })
+        assertTrue(headersSeen.all { it["Accept"] == "text/event-stream" })
+    }
+
+    @Test
+    fun `provider 的思考模式与额外参数传入请求体`() {
+        val bodies = mutableListOf<String>()
+        val generator = AiCommitGenerator(
+            state,
+            provider.copy(
+                thinkingMode = AiThinkingMode.DISABLE,
+                extraParams = """{"chat_template_kwargs":{"enable_thinking":false}}""",
+            ),
+            "key",
+            transport { body ->
+                bodies += body
+                reply("ok")
+            },
+        )
+        generator.generate(listOf(AiFileDiff("A.kt", "M", "a")))
+        assertTrue(bodies.all { it.contains("\"enable_thinking\":false") })
+        assertTrue(bodies.all { it.contains("chat_template_kwargs") })
+    }
+
+    @Test
     fun `provider 的超时配置传入传输层`() {
         val timeouts = mutableListOf<Int>()
         val generator = AiCommitGenerator(

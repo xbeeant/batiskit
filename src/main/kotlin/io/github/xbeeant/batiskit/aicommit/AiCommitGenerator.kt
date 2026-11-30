@@ -42,6 +42,9 @@ class AiCommitGenerator(
                 user = user,
                 temperature = provider.temperature,
                 maxOutputTokens = provider.maxOutputTokens,
+                stream = provider.stream,
+                thinkingMode = provider.thinkingMode,
+                extraParams = provider.extraParams,
             )
             val response = OpenAiProtocol.parseResponse(
                 transport.send(
@@ -146,5 +149,6 @@ class AiCommitGenerator(
     private fun headers(): Map<String, String> = buildMap {
         put("Content-Type", "application/json")
         put("Authorization", "Bearer $apiKey")
+        if (provider.stream) put("Accept", "text/event-stream")
     }
 }

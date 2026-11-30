@@ -11,6 +11,27 @@ package io.github.xbeeant.batiskit.aicommit
  * 这样无论提交多少文件，单次请求永远受 [AiCommitBudget] 控制，不会撞模型上下文上限。
  */
 
+/**
+ * 思考 / 推理模式的请求参数策略。各家 OpenAI 兼容网关的开关并不统一，
+ * 因此提供几种常见写法，外加 [AiProvider.extraParams] 兜底任意自定义参数。
+ */
+enum class AiThinkingMode(val label: String) {
+    /** 不追加任何参数，由服务端决定 */
+    DEFAULT("默认（由模型决定）"),
+    /** Qwen / 通义 / 多数国内兼容网关 */
+    DISABLE("关闭思考（enable_thinking=false）"),
+    /** Anthropic 兼容网关 */
+    DISABLE_ANTHROPIC("关闭思考（thinking.type=disabled）"),
+    /** OpenAI o 系列兼容网关：降低推理量而非彻底关闭 */
+    LOW_EFFORT("低推理（reasoning.effort=low）"),
+    ;
+
+    companion object {
+        fun fromLabel(label: String?): AiThinkingMode =
+            values().firstOrNull { it.label == label } ?: DEFAULT
+    }
+}
+
 /** 一个 OpenAI 兼容 provider 的可持久化配置（**不含 apiKey**，密钥走 PasswordSafe） */
 data class AiProvider(
     val id: String = "default",
@@ -23,6 +44,12 @@ data class AiProvider(
     val maxOutputTokens: Int = 500,
     /** 单请求超时（秒） */
     val timeoutSeconds: Int = 60,
+    /** 请求 SSE 流式响应；兼容只支持 stream 的网关，思考增量由协议层丢弃 */
+    val stream: Boolean = false,
+    /** 关闭 / 降低思考的通用写法；具体网关不支持时改用 extraParams */
+    val thinkingMode: AiThinkingMode = AiThinkingMode.DEFAULT,
+    /** 追加到请求体的 JSON 对象字符串，如 `{"chat_template_kwargs":{"enable_thinking":false}}` */
+    val extraParams: String = "",
     val enabled: Boolean = true,
 ) {
     /** `https://api.openai.com/v1` + `chat/completions` → 完整端点 */
