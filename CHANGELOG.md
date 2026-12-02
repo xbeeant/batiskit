@@ -17,6 +17,7 @@ Marketplace 的 change-notes 由 `build.gradle.kts` 从 `[Unreleased]` 的条目
 - **兼容思考模型的流式响应**：请求显式声明 `stream` 开关（设置页可勾选 SSE），响应层同时解析普通 JSON 与 `data:` 事件；`reasoning_content` / `reasoning` / `thinking` 增量不再混入提交信息，只取最终正文，只有思考没有正文或流中途报错时给出明确提示。
 - **AI Commit 提供关闭思考的设置入口**：provider 设置新增「思考模式」（默认 / `enable_thinking=false` / `thinking.type=disabled` / `reasoning.effort=low`）与「额外请求参数」JSON 字段，按网关写法关闭或降低推理；错误文案直接指向这两处设置与最大输出 token。
 - **AI Commit 通知不再显示为 Git Toolbox**：注册独立 notificationGroup，生成失败、配置缺失等提示统一以「AI Commit」标题弹出。
+- **修复 AI Commit 配置无法跨项目持久化**：`AiCommitState` / `AiProvider` 的只读 `val` 让平台 `XmlSerializer` 判定为「No accessors」，状态文件一直是空标签；改为可写 bean 属性后配置真正写入 IDE 配置目录，并加 XML 往返回归测试（旧版本用户需重配一次）。
 
 ### 代码生成与模板
 

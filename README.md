@@ -473,7 +473,7 @@ bash gradlew test
 MyBatis-Plus 方案需要注册 `PaginationInnerInterceptor`；纯 MyBatis 方案按方言生成分页片段，确认生成弹窗里的 SQL 方言与库一致。
 
 **AI Commit 调不到模型？**
-Base URL 填到版本前缀即可（例如 `https://api.openai.com/v1`），插件会自行补 `/chat/completions`；不要把完整 completions 地址再填一遍。API Key 只在 AI Commit 设置页录入，存系统凭据库，不随设置导出。响应同时兼容普通 JSON 与 SSE 流式返回；思考模型的 `reasoning_content` / `reasoning` / `thinking` 会被忽略，只把最终正文作为提交信息。若网关只支持流式，在 provider 设置里勾选「使用流式响应（SSE）」。如果模型把 token 都花在思考上，可在「思考模式」里选择关闭写法（`enable_thinking=false` / `thinking.type=disabled` / `reasoning.effort=low`），或在「额外请求参数」里填网关专属 JSON（如 `{"chat_template_kwargs":{"enable_thinking":false}}`）；也可以增大「最大输出 token」。失败提示现在以「AI Commit」通知单独弹出，不再显示为 Git Toolbox。
+Base URL 填到版本前缀即可（例如 `https://api.openai.com/v1`），插件会自行补 `/chat/completions`；不要把完整 completions 地址再填一遍。API Key 只在 AI Commit 设置页录入，存系统凭据库，不随设置导出。响应同时兼容普通 JSON 与 SSE 流式返回；思考模型的 `reasoning_content` / `reasoning` / `thinking` 会被忽略，只把最终正文作为提交信息。若网关只支持流式，在 provider 设置里勾选「使用流式响应（SSE）」。如果模型把 token 都花在思考上，可在「思考模式」里选择关闭写法（`enable_thinking=false` / `thinking.type=disabled` / `reasoning.effort=low`），或在「额外请求参数」里填网关专属 JSON（如 `{"chat_template_kwargs":{"enable_thinking":false}}`）；也可以增大「最大输出 token」。失败提示现在以「AI Commit」通知单独弹出，不再显示为 Git Toolbox。AI Commit 设置是 IDE 级：provider、prompt、预算与思考开关写入 IDE 配置目录的 `batiskit-ai-commit.xml`，API Key 存系统凭据库，跨项目复用。旧版本因状态类只有只读属性导致平台序列化器写不出内容，升级后需要重新配置一次，之后即可稳定持久化。
 
 ---
 

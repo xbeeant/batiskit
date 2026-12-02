@@ -34,23 +34,25 @@ enum class AiThinkingMode(val label: String) {
 
 /** 一个 OpenAI 兼容 provider 的可持久化配置（**不含 apiKey**，密钥走 PasswordSafe） */
 data class AiProvider(
-    val id: String = "default",
-    val name: String = "Default",
+    // 这些字段必须可写：IntelliJ XmlSerializer 只序列化有 getter/setter 的 bean 属性，
+    // Kotlin val 会被判定为「No accessors」，整段 state 存成空标签，换项目 / 重启后配置全丢。
+    var id: String = "default",
+    var name: String = "Default",
     /** OpenAI 兼容根地址，如 `https://api.openai.com/v1`，结尾斜杠无所谓 */
-    val baseUrl: String = "https://api.openai.com/v1",
-    val model: String = "gpt-4o-mini",
-    val temperature: Double = 0.2,
+    var baseUrl: String = "https://api.openai.com/v1",
+    var model: String = "gpt-4o-mini",
+    var temperature: Double = 0.2,
     /** 单次响应最大 token；0 表示让服务端决定 */
-    val maxOutputTokens: Int = 500,
+    var maxOutputTokens: Int = 500,
     /** 单请求超时（秒） */
-    val timeoutSeconds: Int = 60,
+    var timeoutSeconds: Int = 60,
     /** 请求 SSE 流式响应；兼容只支持 stream 的网关，思考增量由协议层丢弃 */
-    val stream: Boolean = false,
+    var stream: Boolean = false,
     /** 关闭 / 降低思考的通用写法；具体网关不支持时改用 extraParams */
-    val thinkingMode: AiThinkingMode = AiThinkingMode.DEFAULT,
+    var thinkingMode: AiThinkingMode = AiThinkingMode.DEFAULT,
     /** 追加到请求体的 JSON 对象字符串，如 `{"chat_template_kwargs":{"enable_thinking":false}}` */
-    val extraParams: String = "",
-    val enabled: Boolean = true,
+    var extraParams: String = "",
+    var enabled: Boolean = true,
 ) {
     /** `https://api.openai.com/v1` + `chat/completions` → 完整端点 */
     fun endpoint(): String = baseUrl.trim().trimEnd('/') + "/chat/completions"
@@ -64,26 +66,27 @@ enum class AiCommitPromptMode { PRESET, CUSTOM }
 
 /** 可持久化的全局状态 */
 data class AiCommitState(
-    val providers: List<AiProvider> = listOf(AiProvider()),
-    val activeProviderId: String = "default",
+    // 同上：IDE 级持久化要求每个字段都有 setter，不能用只读 val。
+    var providers: List<AiProvider> = listOf(AiProvider()),
+    var activeProviderId: String = "default",
     /** Prompt 选择模式；PRESET 只存基础预设 id，CUSTOM 才使用下面的 override */
-    val promptMode: AiCommitPromptMode = AiCommitPromptMode.PRESET,
+    var promptMode: AiCommitPromptMode = AiCommitPromptMode.PRESET,
     /** 内置提示词预设 id；CUSTOM 模式下空白段按它回退 */
-    val promptPresetId: String = AiCommitPrompts.DEFAULT_PRESET_ID,
+    var promptPresetId: String = AiCommitPrompts.DEFAULT_PRESET_ID,
     /** CUSTOM 模式下的段落 override；PRESET 模式下应全为空 */
-    val mapPrompt: String = "",
-    val reducePrompt: String = "",
-    val finalPrompt: String = "",
-    val systemPrompt: String = "",
+    var mapPrompt: String = "",
+    var reducePrompt: String = "",
+    var finalPrompt: String = "",
+    var systemPrompt: String = "",
     /** 单次请求输入预算（字符数，非 token；按 4 字符≈1 token 保守换算） */
-    val inputBudgetChars: Int = DEFAULT_INPUT_BUDGET,
+    var inputBudgetChars: Int = DEFAULT_INPUT_BUDGET,
     /** 单个文件 diff 超过该字符数就截断（保留头尾） */
-    val maxFileDiffChars: Int = DEFAULT_FILE_DIFF_CHARS,
+    var maxFileDiffChars: Int = DEFAULT_FILE_DIFF_CHARS,
     /** 每批最多文件数，防止小文件过多时批次过大 */
-    val maxFilesPerBatch: Int = DEFAULT_FILES_PER_BATCH,
+    var maxFilesPerBatch: Int = DEFAULT_FILES_PER_BATCH,
     /** 允许用户在生成前补充的额外要求，拼进 final prompt */
-    val extraInstruction: String = "",
-    val enabled: Boolean = true,
+    var extraInstruction: String = "",
+    var enabled: Boolean = true,
 ) {
     fun copyOf(): AiCommitState = copy(providers = providers.toList())
 
